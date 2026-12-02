@@ -46,12 +46,30 @@ from service_capacity_modeling.models.plan_comparison import (
     ResourceTolerances,
 )
 from service_capacity_modeling import tools as scm_tools
-from service_capacity_modeling.tools.capture_baseline_costs import SCENARIOS
+from service_capacity_modeling.tools.capture_baseline_costs import (
+    _capture_candidate,
+    SCENARIOS,
+)
 
 # Help message for baseline-related test failures
 _BASELINE_HELP = (
     "To fix: tox -e capture-baseline\nTo auto-update on commit: pre-commit install"
 )
+_TOPOLOGY_FIELDS = (
+    "cluster_type",
+    "deployment",
+    "instance",
+    "count",
+    "attached_drives",
+)
+
+
+def _topology(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each cluster's shape and node count, which the 1% cost check can miss."""
+    return [
+        {field: cluster.get(field) for field in _TOPOLOGY_FIELDS}
+        for cluster in snapshot["clusters"]
+    ]
 
 
 def load_baseline() -> dict[str, dict[str, Any]]:
@@ -181,6 +199,14 @@ class TestBaselineDrift:
         assert baseline_keys == actual_keys, (
             f"Cost keys changed for {scenario_name}: "
             f"added={added}, removed={removed}.\n{_BASELINE_HELP}"
+        )
+
+        actual_topology = _topology(_capture_candidate(cap_plan.candidate_clusters))
+        baseline_topology = _topology(baseline)
+        assert actual_topology == baseline_topology, (
+            f"Topology drift for {scenario_name}: "
+            f"baseline={baseline_topology}, actual={actual_topology}.\n"
+            f"{_BASELINE_HELP}"
         )
 
         # For CostAwareModel scenarios, also verify extract_baseline_plan
