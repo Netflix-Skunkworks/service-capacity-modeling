@@ -900,6 +900,56 @@ scenarios.extend(
     ]
 )
 
+# Elasticsearch scenarios span a small data tier, a large memory-heavy tier,
+# and a CPU-bound tier sized by its sqrt-staffed cores.
+elasticsearch_small = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(estimated_read_per_second=certain_int(10_000)),
+    data_shape=DataShape(estimated_state_size_gib=certain_int(200)),
+)
+elasticsearch_medium = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(estimated_read_per_second=certain_int(10_000)),
+    data_shape=DataShape(estimated_state_size_gib=certain_int(1024)),
+)
+elasticsearch_high_rps = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(estimated_read_per_second=certain_int(50_000)),
+    data_shape=DataShape(estimated_state_size_gib=certain_int(8 * 1024)),
+)
+elasticsearch_large = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(estimated_read_per_second=certain_int(20_000)),
+    data_shape=DataShape(estimated_state_size_gib=certain_int(32 * 1024)),
+)
+elasticsearch_cpu_bound = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(
+        estimated_read_per_second=certain_int(200_000),
+        estimated_write_per_second=certain_int(20_000),
+    ),
+    data_shape=DataShape(estimated_state_size_gib=certain_int(50)),
+)
+
+scenarios.extend(
+    [
+        (
+            "org.netflix.elasticsearch",
+            "us-east-1",
+            desires,
+            None,
+            name,
+        )
+        for desires, name in (
+            (elasticsearch_small, "elasticsearch_200gib_10k_rps"),
+            (elasticsearch_medium, "elasticsearch_1tib_10k_rps"),
+            (elasticsearch_high_rps, "elasticsearch_8tib_50k_rps"),
+            (elasticsearch_large, "elasticsearch_32tib_20k_rps"),
+            (elasticsearch_cpu_bound, "elasticsearch_cpu_bound_200k_rps"),
+        )
+    ]
+)
+
 # EVCache scenarios
 # Tiny EVCache - new cluster with a two-node minimum per zone
 evcache_tiny = CapacityDesires(
