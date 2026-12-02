@@ -78,16 +78,13 @@ class Isolation(StrEnum):
 
 
 class CPURequirement(BaseModel):
-    """A workload's CPU, in vCPUs of the shape it was measured on."""
+    """A workload's CPU demand, in vCPUs of the shape it was measured on.
+    ``place`` leaves each node's ``NodeCPU.headroom`` idle on top of it."""
 
-    count: float = Field(ge=0, description="vCPUs of reference_shape.")
-    reference_shape: Instance = Field(description="The shape count was measured on.")
-    add_headroom: bool = Field(
-        default=False,
-        description="True when count is measured busy CPU, such as current "
-        "utilization, so each node keeps its headroom idle. False when count "
-        "already allows for queueing, as sqrt staffing does.",
+    count: float = Field(
+        ge=0, description="vCPUs of reference_shape the workload keeps busy."
     )
+    reference_shape: Instance = Field(description="The shape count was measured on.")
     min_total: Optional[float] = Field(
         default=None,
         ge=0,
@@ -212,8 +209,7 @@ class NodeCPU(BaseModel):
         ge=0,
         lt=1,
         description="Fraction of count kept idle so requests do not queue, "
-        "which shrinks as a node has more vCPUs. Applied only to a CPU "
-        "requirement with add_headroom.",
+        "which shrinks as a node has more vCPUs.",
     )
 
 
@@ -505,18 +501,15 @@ def _node_ncu(node: NodeResources) -> float:
     return cpu_to_ncu(node.cpu.count, node.shape)
 
 
-def _usable_ncu(cpu: CPURequirement, node: NodeResources) -> float:
-    """NCUs of one node the CPU may use: all of them, or with add_headroom,
-    what is left after the node's queueing headroom."""
-    if cpu.add_headroom:
-        return _node_ncu(node) * (1 - node.cpu.headroom)
-    return _node_ncu(node)
+def _usable_ncu(node: NodeResources) -> float:
+    """NCUs of one node the CPU may use, after its queueing headroom."""
+    return _node_ncu(node) * (1 - node.cpu.headroom)
 
 
 def _cpu_count(cpu: CPURequirement, node: NodeResources) -> int:
     """Nodes for CPU, then held between the total-CPU bounds."""
     count = ceil_ignoring_float_error(
-        cpu_to_ncu(cpu.count, cpu.reference_shape) / _usable_ncu(cpu, node)
+        cpu_to_ncu(cpu.count, cpu.reference_shape) / _usable_ncu(node)
     )
     if cpu.max_total is not None:
         count = min(
@@ -687,7 +680,7 @@ class _PartitionFit(BaseModel):
         """The fewest copies the CPU needs, on the node with the least
         usable CPU."""
         cpu = self.requirement.cpu
-        usable = min(_usable_ncu(cpu, node) for node in self.node_types)
+        usable = min(_usable_ncu(node) for node in self.node_types)
         cpu_per_copy = nodes_for_one_copy * usable
         return ceil_ignoring_float_error(
             cpu_to_ncu(cpu.count, cpu.reference_shape) / cpu_per_copy
