@@ -58,6 +58,7 @@ from service_capacity_modeling.models.placement import NodeDisk
 from service_capacity_modeling.models.placement import NodeMemory
 from service_capacity_modeling.models.placement import NodeResources
 from service_capacity_modeling.models.placement import place
+from service_capacity_modeling.models.placement import queueing_headroom
 from service_capacity_modeling.models.placement import Requirement
 from service_capacity_modeling.models.placement import round_zone_count
 from service_capacity_modeling.models.headroom_strategy import (
@@ -661,7 +662,10 @@ def compute_stateful_zone(  # pylint: disable=too-many-positional-arguments
     """Size one zone from needs in ``instance``'s cores; see size_stateful_zone."""
     cluster = size_stateful_zone(
         Requirement(
-            cpu=CPURequirement(count=needed_cores, reference_shape=instance),
+            cpu=CPURequirement(
+                count=demand_from_staffed_cores(needed_cores, instance),
+                reference_shape=instance,
+            ),
             memory=MemoryRequirement(
                 gib=needed_memory_gib, write_buffer_gib=required_write_buffer_gib
             ),
@@ -672,8 +676,7 @@ def compute_stateful_zone(  # pylint: disable=too-many-positional-arguments
             ),
             network_mbps=needed_network_mbps,
         ),
-        # needed_cores already allows for queueing on this instance.
-        stateful_node_resources(instance, reserve_memory, write_buffer, headroom=0),
+        stateful_node_resources(instance, reserve_memory, write_buffer),
         drive,
         required_disk_ios=required_disk_ios,
         required_disk_throughput=required_disk_throughput,
@@ -687,16 +690,22 @@ def compute_stateful_zone(  # pylint: disable=too-many-positional-arguments
     return cluster
 
 
+def demand_from_staffed_cores(cores: float, instance: Instance) -> float:
+    """CPU demand from ``cores`` that already allow for queueing on ``instance``.
+
+    Sqrt staffing and ``needed_cores`` include a queueing margin, and
+    ``place`` keeps each node's queueing headroom idle on top of demand.
+    Taking ``instance``'s headroom back out sizes ``instance`` as before.
+    """
+    return cores * (1 - queueing_headroom(instance, instance.cpu))
+
+
 def stateful_node_resources(
     instance: Instance,
     reserve_memory: Callable[[float], float] = lambda x: 0,
     write_buffer: Callable[[float], float] = lambda x: 0,
-    headroom: Optional[float] = None,
 ) -> NodeResources:
     """What one node of ``instance`` offers a stateful zone.
-
-    ``headroom`` defaults to the instance's queueing headroom. A model whose
-    CPU demand already allows for queueing, as sqrt staffing does, passes 0.
 
     Local disk counts as disk; an instance without one offers none, and the
     zone's disk goes on attached drives instead.
@@ -714,10 +723,7 @@ def stateful_node_resources(
     local = instance.drive if _has_local_disk(instance) else None
     return NodeResources(
         shape=instance,
-        cpu=NodeCPU(
-            count=instance.cpu,
-            headroom=cpu_headroom_target(instance) if headroom is None else headroom,
-        ),
+        cpu=NodeCPU(count=instance.cpu),
         memory=NodeMemory(
             gib=memory_gib, write_buffer_gib=write_buffer(instance.ram_gib)
         ),
