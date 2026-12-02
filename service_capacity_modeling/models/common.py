@@ -672,7 +672,8 @@ def compute_stateful_zone(  # pylint: disable=too-many-positional-arguments
             ),
             network_mbps=needed_network_mbps,
         ),
-        stateful_node_resources(instance, reserve_memory, write_buffer),
+        # needed_cores already allows for queueing on this instance.
+        stateful_node_resources(instance, reserve_memory, write_buffer, headroom=0),
         drive,
         required_disk_ios=required_disk_ios,
         required_disk_throughput=required_disk_throughput,
@@ -690,8 +691,12 @@ def stateful_node_resources(
     instance: Instance,
     reserve_memory: Callable[[float], float] = lambda x: 0,
     write_buffer: Callable[[float], float] = lambda x: 0,
+    headroom: Optional[float] = None,
 ) -> NodeResources:
     """What one node of ``instance`` offers a stateful zone.
+
+    ``headroom`` defaults to the instance's queueing headroom. A model whose
+    CPU demand already allows for queueing, as sqrt staffing does, passes 0.
 
     Local disk counts as disk; an instance without one offers none, and the
     zone's disk goes on attached drives instead.
@@ -709,7 +714,10 @@ def stateful_node_resources(
     local = instance.drive if _has_local_disk(instance) else None
     return NodeResources(
         shape=instance,
-        cpu=NodeCPU(count=instance.cpu, headroom=cpu_headroom_target(instance)),
+        cpu=NodeCPU(
+            count=instance.cpu,
+            headroom=cpu_headroom_target(instance) if headroom is None else headroom,
+        ),
         memory=NodeMemory(
             gib=memory_gib, write_buffer_gib=write_buffer(instance.ram_gib)
         ),
@@ -1327,7 +1335,7 @@ class RequirementFromCurrentCapacity(BaseModel):
         """The zone's CPU in vCPUs of the current instance.
 
         ``count`` is current busy vCPUs times the desired CPU buffer and any
-        derived scale, with ``add_headroom`` so each candidate node keeps its
+        derived scale; ``place`` leaves each candidate node its
         own queueing headroom. A derived ceiling or floor bounds the zone's
         total CPU against the current zone's, as ``cpu()`` bounds cores.
         """
@@ -1343,7 +1351,6 @@ class RequirementFromCurrentCapacity(BaseModel):
         return CPURequirement(
             count=derived.scale * busy * cpu_buffer.ratio,
             reference_shape=current,
-            add_headroom=True,
             min_total=None if derived.floor is None else derived.floor * current_vcpus,
             max_total=(
                 None if derived.ceiling is None else derived.ceiling * current_vcpus
