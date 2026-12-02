@@ -38,6 +38,7 @@ from service_capacity_modeling.models.common import EFFECTIVE_DISK_PER_NODE_GIB
 from service_capacity_modeling.models.common import get_effective_disk_per_node_gib
 from service_capacity_modeling.models.common import normalize_cores
 from service_capacity_modeling.models.common import check_cluster_size_requirement
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.common import size_stateful_zone
 from service_capacity_modeling.models.common import stateful_node_resources
 from service_capacity_modeling.models.common import usable_memory_gib
@@ -78,16 +79,19 @@ def _es_io_per_read(node_size_gib: float, segment_size_mb: int = 512) -> int:
     return levels
 
 
-def _zonal_cpu(desires: CapacityDesires, zones_in_region: int) -> CPURequirement:
-    """A data zone's CPU, on no particular shape.
+def _zonal_cpu(
+    desires: CapacityDesires, zones_in_region: int, instance: Instance
+) -> CPURequirement:
+    """A data zone's CPU demand on ``instance``.
 
-    Sqrt staffing already allows for queueing; half of the cores are kept
+    Sqrt-staffed cores already allow for queueing; half of the cores are kept
     free for background work (merging mostly). The requirement's cpu_cores
     is the same need in a candidate's vCPUs, for the plan to report.
     """
     cores = math.ceil(sqrt_staffed_cores(desires) * 1.5)
     return CPURequirement(
-        count=cores / zones_in_region, reference_shape=desires.reference_shape
+        count=demand_from_staffed_cores(cores / zones_in_region, instance),
+        reference_shape=desires.reference_shape,
     )
 
 
@@ -338,15 +342,12 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
 
         data_cluster = size_stateful_zone(
             Requirement(
-                cpu=_zonal_cpu(desires, zones_in_region),
+                cpu=_zonal_cpu(desires, zones_in_region, instance),
                 memory=MemoryRequirement(gib=int(data_requirement.mem_gib.mid)),
                 disk=DiskRequirement(gib=needed_disk_gib),
                 network_mbps=data_requirement.network_mbps.mid,
             ),
-            # Sqrt-staffed CPU already allows for queueing: no node headroom.
-            stateful_node_resources(
-                instance, reserve_memory=reserve_memory, headroom=0
-            ),
+            stateful_node_resources(instance, reserve_memory=reserve_memory),
             drive,
             # Take into account the reads per read
             # from the per node dataset using leveled compaction
