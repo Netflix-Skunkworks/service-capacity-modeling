@@ -9,9 +9,15 @@ from service_capacity_modeling.interface import certain_int
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
+from service_capacity_modeling.models.common import normalize_cores_float
+from service_capacity_modeling.models.common import sqrt_staffed_cores
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchArguments,
 )
+from service_capacity_modeling.models.org.netflix.elasticsearch import (
+    NflxElasticsearchDataCapacityModel,
+)
+from service_capacity_modeling.models.placement import ceil_ignoring_float_error
 from tests.util import assert_similar_compute
 
 # Property test configuration for ElasticSearch model.
@@ -360,3 +366,37 @@ def test_es_100_gib_plan_can_use_r5d_xlarge_data_nodes():
         cluster.cluster_params["required_nodes_by_type"]["memory"]
         for cluster in data_clusters
     } == {1}
+
+
+def test_cpu_bound_data_nodes_match_the_core_based_count():
+    """A CPU-bound data zone needs as many nodes of every shape as main's
+    core math gave: sqrt-staffed cores, half again for merging, per zone, in
+    the candidate's vCPUs."""
+    desires = CapacityDesires(
+        service_tier=1,
+        query_pattern=QueryPattern(
+            estimated_read_per_second=certain_int(200_000),
+            estimated_write_per_second=certain_int(20_000),
+        ),
+        data_shape=DataShape(estimated_state_size_gib=certain_int(50)),
+    )
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=desires,
+        num_results=20,
+        max_results_per_family=5,
+    )
+    merged = desires.merge_with(
+        NflxElasticsearchDataCapacityModel.default_desires(desires, {})
+    )
+    zone_cores = math.ceil(sqrt_staffed_cores(merged) * 1.5) / 3
+
+    assert len(plans) >= 10
+    for plan in plans:
+        zone = plan.candidate_clusters.zonal[0]
+        instance = zone.instance
+        assert zone.count == ceil_ignoring_float_error(
+            normalize_cores_float(zone_cores, instance, merged.reference_shape)
+            / instance.cpu
+        ), instance.name
