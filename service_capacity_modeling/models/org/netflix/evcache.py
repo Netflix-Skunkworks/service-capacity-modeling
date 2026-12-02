@@ -492,7 +492,12 @@ def _estimate_evcache_cluster_zonal(  # noqa: C901,E501 pylint: disable=too-many
             ),
             network_mbps=requirement.network_mbps.mid,
         ),
-        stateful_node_resources(instance, reserve_memory=reserve_memory),
+        stateful_node_resources(
+            instance,
+            reserve_memory=reserve_memory,
+            # Sqrt-staffed CPU already allows for queueing: no node headroom.
+            headroom=None if _current_evcache_cluster(desires) else 0,
+        ),
         drive,
         min_count=max(
             min_count_for_data, min_count_for_cluster, required_cluster_size or 0
