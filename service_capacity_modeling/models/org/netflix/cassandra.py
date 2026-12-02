@@ -694,6 +694,9 @@ class _CassandraRequirementEstimate(BaseModel):
     # The zone's CPU on no particular shape; requirement.cpu_cores is the
     # same need in this instance's vCPUs, for the plan to report.
     cpu: CPURequirement
+    # None keeps each node's own queueing headroom; 0 when sqrt staffing
+    # already allows for queueing.
+    node_headroom: Optional[float]
 
 
 # pylint: disable=too-many-locals
@@ -831,6 +834,7 @@ def _estimate_cassandra_requirement(
         disk_slo_working_set,
     )
 
+    cpu, node_headroom = _zonal_cpu(desires, zones_per_region)
     return _CassandraRequirementEstimate(
         requirement=CapacityRequirement(
             requirement_type=NflxCassandraCapacityModel.cluster_type,
@@ -853,29 +857,35 @@ def _estimate_cassandra_requirement(
         disk_used_gib=disk_used_gib,
         write_buffer_gib=write_buffer_gib,
         compaction_min_threshold=min_threshold,
-        cpu=_zonal_cpu(desires, zones_per_region),
+        cpu=cpu,
+        node_headroom=node_headroom,
     )
 
 
-def _zonal_cpu(desires: CapacityDesires, zones_per_region: int) -> CPURequirement:
-    """The zone's CPU, on no particular shape.
+def _zonal_cpu(
+    desires: CapacityDesires, zones_per_region: int
+) -> Tuple[CPURequirement, Optional[float]]:
+    """The zone's CPU, on no particular shape, and the node headroom to keep.
 
     From a current cluster it is measured busy CPU, so each candidate node
     keeps its own queueing headroom free, bounded by any derived buffer.
-    Without one, sqrt staffing already allows for queueing.
+    Without one, sqrt staffing already allows for queueing: headroom 0.
     """
     current_capacity = _get_current_capacity(desires)
     if current_capacity and desires.current_clusters is not None:
         return RequirementFromCurrentCapacity(
             current_capacity=desires.current_clusters.zonal[0],
             buffers=desires.buffers,
-        ).cpu_requirement()
+        ).cpu_requirement(), None
     cpu_buffer = buffer_for_components(
         buffers=desires.buffers, components=[BACKGROUND_BUFFER]
     )
     cores = math.ceil(sqrt_staffed_cores(desires) * cpu_buffer.ratio)
-    return CPURequirement(
-        count=cores / zones_per_region, reference_shape=desires.reference_shape
+    return (
+        CPURequirement(
+            count=cores / zones_per_region, reference_shape=desires.reference_shape
+        ),
+        0,
     )
 
 
@@ -1576,6 +1586,7 @@ def _estimate_cassandra_cluster_zonal(  # pylint: disable=too-many-positional-ar
             instance,
             reserve_memory=lambda x: x - memory_layout(x).page_cache_capacity_gib,
             write_buffer=lambda x: heap_fn(x) * max_write_buffer_percent * 0.25,
+            headroom=requirement_estimate.node_headroom,
         ),
         drive,
         # Take into account the reads per read
