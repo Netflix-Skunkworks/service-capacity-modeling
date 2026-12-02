@@ -9,6 +9,7 @@ import math
 from typing import Optional
 from typing import Tuple
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -26,6 +27,19 @@ from service_capacity_modeling.models.placement import Partitions
 from service_capacity_modeling.models.placement import place
 from service_capacity_modeling.models.placement import Placement
 from service_capacity_modeling.models.placement import Requirement
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _whole_nodes():
+    """These tests count CPU in whole nodes, so nodes keep no queueing
+    headroom; test_placement covers the headroom."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "service_capacity_modeling.models.placement.queueing_headroom",
+            lambda shape, vcpus: 0.0,
+        )
+        yield
+
 
 # (requirement, node, max_nodes)
 Problem = Tuple[Requirement, NodeResources, int]
