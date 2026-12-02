@@ -43,6 +43,7 @@ from service_capacity_modeling.models import CapacityModel
 from service_capacity_modeling.models import CostAwareModel
 from service_capacity_modeling.models import RANK_PENALTIES
 from service_capacity_modeling.models.common import buffer_for_components
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.common import size_stateful_zone
 from service_capacity_modeling.models.common import stateful_node_resources
 from service_capacity_modeling.models.common import DerivedBuffers
@@ -258,12 +259,15 @@ def _estimate_evcache_requirement(
     )
 
 
-def _zonal_cpu(desires: CapacityDesires) -> CPURequirement:
-    """The zone's CPU, on no particular shape.
+def _zonal_cpu(
+    desires: CapacityDesires, instance: Optional[Instance] = None
+) -> CPURequirement:
+    """The zone's CPU demand.
 
-    From a current cluster it is measured busy CPU, so each candidate node
-    keeps its own queueing headroom free, bounded by any derived buffer.
-    Without one, sqrt staffing already allows for queueing.
+    From a current cluster it is measured busy CPU, bounded by any derived
+    buffer. Without one, sqrt-staffed cores already allow for queueing, so
+    they become demand on ``instance``; without an instance they are
+    reported as they are.
     """
     current_capacity = _current_evcache_cluster(desires)
     if current_capacity:
@@ -271,8 +275,9 @@ def _zonal_cpu(desires: CapacityDesires) -> CPURequirement:
             current_capacity=current_capacity, buffers=desires.buffers
         ).cpu_requirement()
     cpu_buffer = buffer_for_components(desires.buffers, [BufferComponent.cpu])
+    cores = sqrt_staffed_cores(desires) * cpu_buffer.ratio
     return CPURequirement(
-        count=sqrt_staffed_cores(desires) * cpu_buffer.ratio,
+        count=cores if instance is None else demand_from_staffed_cores(cores, instance),
         reference_shape=desires.reference_shape,
     )
 
@@ -483,7 +488,7 @@ def _estimate_evcache_cluster_zonal(  # noqa: C901,E501 pylint: disable=too-many
         min_count_for_data -= 1
     cluster = size_stateful_zone(
         Requirement(
-            cpu=_zonal_cpu(desires),
+            cpu=_zonal_cpu(desires, instance),
             memory=MemoryRequirement(gib=requirement.mem_gib.mid),
             disk=DiskRequirement(
                 gib=needed_disk_gib,
@@ -492,12 +497,7 @@ def _estimate_evcache_cluster_zonal(  # noqa: C901,E501 pylint: disable=too-many
             ),
             network_mbps=requirement.network_mbps.mid,
         ),
-        stateful_node_resources(
-            instance,
-            reserve_memory=reserve_memory,
-            # Sqrt-staffed CPU already allows for queueing: no node headroom.
-            headroom=None if _current_evcache_cluster(desires) else 0,
-        ),
+        stateful_node_resources(instance, reserve_memory=reserve_memory),
         drive,
         min_count=max(
             min_count_for_data, min_count_for_cluster, required_cluster_size or 0
