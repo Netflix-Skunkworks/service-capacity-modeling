@@ -19,6 +19,7 @@ from service_capacity_modeling.models.common import normalize_cores_float
 from service_capacity_modeling.models.common import RequirementFromCurrentCapacity
 from service_capacity_modeling.models.common import size_stateful_zone
 from service_capacity_modeling.models.common import stateful_node_resources
+from service_capacity_modeling.models.placement import ceil_ignoring_float_error
 from service_capacity_modeling.models.placement import CPURequirement
 from service_capacity_modeling.models.placement import DiskRequirement
 from service_capacity_modeling.models.placement import DoesNotFit
@@ -582,6 +583,40 @@ def test_cpu_leaves_each_node_its_headroom():
 
     assert isinstance(placed_small, Placement) and placed_small.node_count == 17
     assert isinstance(placed_large, Placement) and placed_large.node_count == 4
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    ["i4i.2xlarge", "m6id.8xlarge", "i3en.3xlarge", "r7a.4xlarge", "c7a.xlarge"],
+)
+@pytest.mark.parametrize("reference", ["m5.xlarge", "i4i.2xlarge", "r7a.2xlarge"])
+@pytest.mark.parametrize("cores", [1, 37, 552, 2_000, "boundary"])
+def test_staffed_cores_place_like_the_core_based_count(candidate, reference, cores):
+    """Cores that already allow for queueing, as sqrt staffing gives them,
+    need as many nodes through place() as main's core math: the cores in the
+    candidate's vCPUs over its vCPUs. Covers shapes with and without
+    hyper-threading and a count that lands exactly on a node boundary."""
+    instance = shapes.instance(candidate)
+    reference_shape = shapes.instance(reference)
+    boundary = cores == "boundary"
+    if boundary:  # exactly 7 nodes of the candidate
+        cores = 7 * instance.cpu / normalize_cores_float(1, instance, reference_shape)
+
+    placed = place(
+        Requirement(
+            cpu=CPURequirement(
+                count=demand_from_staffed_cores(cores, instance),
+                reference_shape=reference_shape,
+            )
+        ),
+        [stateful_node_resources(instance)],
+    )
+
+    expected = ceil_ignoring_float_error(
+        normalize_cores_float(cores, instance, reference_shape) / instance.cpu
+    )
+    assert not boundary or expected == 7
+    assert isinstance(placed, Placement) and placed.node_count == expected
 
 
 @pytest.mark.parametrize(
