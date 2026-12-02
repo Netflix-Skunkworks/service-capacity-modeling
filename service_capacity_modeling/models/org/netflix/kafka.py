@@ -45,6 +45,7 @@ from service_capacity_modeling.models.common import EFFECTIVE_DISK_PER_NODE_GIB
 from service_capacity_modeling.models.common import get_effective_disk_per_node_gib
 from service_capacity_modeling.models.common import normalize_cores
 from service_capacity_modeling.models.common import RequirementFromCurrentCapacity
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.common import size_stateful_zone
 from service_capacity_modeling.models.common import stateful_node_resources
 from service_capacity_modeling.models.common import sqrt_staffed_cores
@@ -93,7 +94,7 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
     copies_per_region: int,
     hot_retention_seconds: float,
     zones_per_region: int = 3,
-) -> Tuple[CapacityRequirement, Tuple[str, ...], CPURequirement, Optional[float]]:
+) -> Tuple[CapacityRequirement, Tuple[str, ...], CPURequirement]:
     """Estimate the capacity required for one zone given a regional desire
 
     The input desires should be the **regional** desire, and this function will
@@ -176,14 +177,14 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
             current_capacity=normalize_midpoint_desires.current_clusters.zonal[0],
             buffers=desires.buffers,
         ).cpu_requirement()
-        node_headroom: Optional[float] = None
     else:
-        # Sqrt staffing already allows for queueing.
+        # Sqrt-staffed cores already allow for queueing on instance.
         cpu = CPURequirement(
-            count=sqrt_staffed_cores(normalized_to_mib) / zones_per_region,
+            count=demand_from_staffed_cores(
+                sqrt_staffed_cores(normalized_to_mib) / zones_per_region, instance
+            ),
             reference_shape=desires.reference_shape,
         )
-        node_headroom = 0
         # We have no existing utilization to go from
         needed_cores = (
             normalize_cores(
@@ -240,7 +241,6 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
         ),
         ("spend", "disk", "mem"),
         cpu,
-        node_headroom,
     )
 
 
@@ -341,7 +341,7 @@ def _estimate_kafka_cluster_zonal(  # noqa: C901
             f"instance is {instance.family}",
         )
 
-    requirement, regrets, cpu, node_headroom = _estimate_kafka_requirement(
+    requirement, regrets, cpu = _estimate_kafka_requirement(
         instance=instance,
         desires=desires,
         zones_per_region=zones_per_region,
@@ -419,9 +419,7 @@ def _estimate_kafka_cluster_zonal(  # noqa: C901
             network_mbps=requirement.network_mbps.mid,
         ),
         stateful_node_resources(
-            instance,
-            reserve_memory=lambda _instance_mem_gib: reserved_mem_gib,
-            headroom=node_headroom,
+            instance, reserve_memory=lambda _instance_mem_gib: reserved_mem_gib
         ),
         drive,
         # Leave 2x overhead for both reads and writes.
