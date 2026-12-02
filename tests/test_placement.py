@@ -14,6 +14,7 @@ from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import default_reference_shape
 from service_capacity_modeling.interface import NodeCountConstraint
 from service_capacity_modeling.models.common import compute_stateful_zone
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.common import normalize_cores_float
 from service_capacity_modeling.models.common import RequirementFromCurrentCapacity
 from service_capacity_modeling.models.common import size_stateful_zone
@@ -33,6 +34,7 @@ from service_capacity_modeling.models.placement import NodeResources
 from service_capacity_modeling.models.placement import Partitions
 from service_capacity_modeling.models.placement import place
 from service_capacity_modeling.models.placement import Placement
+from service_capacity_modeling.models.placement import queueing_headroom
 from service_capacity_modeling.models.placement import Requirement
 from service_capacity_modeling.models.placement import ShapesDoNotMix
 
@@ -57,7 +59,7 @@ CONTAINER = NodeResources(
 def test_each_resource_asks_for_its_own_node_count():
     placement = place(
         Requirement(
-            cpu=vcpus(20),
+            cpu=vcpus(17),
             memory=MemoryRequirement(gib=100),
             disk=DiskRequirement(gib=1_600),
             network_mbps=25_000,
@@ -154,11 +156,13 @@ def test_ec2_node_resources_match_compute_stateful_zone():
 
     placement = place(
         Requirement(
-            cpu=CPURequirement(count=552, reference_shape=i4i),
+            cpu=CPURequirement(
+                count=demand_from_staffed_cores(552, i4i), reference_shape=i4i
+            ),
             memory=MemoryRequirement(gib=300),
             disk=DiskRequirement(gib=20_000),
         ),
-        [stateful_node_resources(i4i, headroom=0)],  # needed_cores allows for queueing
+        [stateful_node_resources(i4i)],
     )
     zone = compute_stateful_zone(
         instance=i4i,
@@ -313,7 +317,7 @@ def test_isolation_does_not_reject_one_shape():
     """Isolation only limits mixing, so a performance requirement places on
     any single shape."""
     placement = place(
-        Requirement(cpu=vcpus(16), isolation=Isolation.performance), [CONTAINER]
+        Requirement(cpu=vcpus(11), isolation=Isolation.performance), [CONTAINER]
     )
 
     assert isinstance(placement, Placement) and placement.node_count == 2
@@ -566,17 +570,18 @@ def test_a_node_without_room_for_one_partition_cannot_serve_any_pin():
 
 
 def test_cpu_leaves_each_node_its_headroom():
-    """48 vCPUs on 8-vCPU nodes: 6 nodes used fully, 8 keeping 25% idle."""
-    full = CONTAINER.model_copy(update={"cpu": NodeCPU(count=8)})
-    with_headroom = CONTAINER.model_copy(
-        update={"cpu": NodeCPU(count=8, headroom=0.25)}
-    )
+    """96 busy vCPUs keep 28% of each 8-vCPU node idle and 15% of each
+    32-vCPU node, so they need 17 small nodes or 4 large ones."""
+    small = CONTAINER.model_copy(update={"cpu": NodeCPU(count=8)})
+    large = CONTAINER.model_copy(update={"cpu": NodeCPU(count=32)})
 
-    placed_full = place(Requirement(cpu=vcpus(48)), [full])
-    placed_headroom = place(Requirement(cpu=vcpus(48)), [with_headroom])
+    assert queueing_headroom(small.shape, 8) == 0.28
+    assert queueing_headroom(large.shape, 32) == 0.15
+    placed_small = place(Requirement(cpu=vcpus(96)), [small])
+    placed_large = place(Requirement(cpu=vcpus(96)), [large])
 
-    assert isinstance(placed_full, Placement) and placed_full.node_count == 6
-    assert isinstance(placed_headroom, Placement) and placed_headroom.node_count == 8
+    assert isinstance(placed_small, Placement) and placed_small.node_count == 17
+    assert isinstance(placed_large, Placement) and placed_large.node_count == 4
 
 
 @pytest.mark.parametrize(

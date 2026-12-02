@@ -35,6 +35,9 @@ from service_capacity_modeling.interface import Excuse
 from service_capacity_modeling.interface import Instance
 from service_capacity_modeling.interface import NodeCountConstraint
 from service_capacity_modeling.interface import NodeCountContext
+from service_capacity_modeling.models.headroom_strategy import (
+    QueuingBasedHeadroomStrategy,
+)
 
 
 def ceil_ignoring_float_error(value: float) -> int:
@@ -79,7 +82,7 @@ class Isolation(StrEnum):
 
 class CPURequirement(BaseModel):
     """A workload's CPU demand, in vCPUs of the shape it was measured on.
-    ``place`` leaves each node's ``NodeCPU.headroom`` idle on top of it."""
+    ``place`` keeps each node's queueing headroom idle on top of it."""
 
     count: float = Field(
         ge=0, description="vCPUs of reference_shape the workload keeps busy."
@@ -203,13 +206,6 @@ class NodeCPU(BaseModel):
         gt=0,
         description="vCPUs given to the workload; a container can get fewer "
         "than shape.cpu.",
-    )
-    headroom: float = Field(
-        default=0,
-        ge=0,
-        lt=1,
-        description="Fraction of count kept idle so requests do not queue, "
-        "which shrinks as a node has more vCPUs.",
     )
 
 
@@ -501,9 +497,20 @@ def _node_ncu(node: NodeResources) -> float:
     return cpu_to_ncu(node.cpu.count, node.shape)
 
 
+def queueing_headroom(shape: Instance, vcpus: float) -> float:
+    """Fraction of ``vcpus`` on ``shape`` kept idle so requests do not queue.
+
+    It shrinks as a node has more vCPUs: 28% on 8 and 15% on 32. A physical
+    core without hyper-threading counts as 1/0.6 vCPUs.
+    """
+    boost = 1.0 if shape.cores < shape.cpu else 1.0 / 0.6
+    reserved = QueuingBasedHeadroomStrategy().calculate_reserved_headroom(vcpus * boost)
+    return round(reserved, 2)
+
+
 def _usable_ncu(node: NodeResources) -> float:
     """NCUs of one node the CPU may use, after its queueing headroom."""
-    return _node_ncu(node) * (1 - node.cpu.headroom)
+    return _node_ncu(node) * (1 - queueing_headroom(node.shape, node.cpu.count))
 
 
 def _cpu_count(cpu: CPURequirement, node: NodeResources) -> int:
