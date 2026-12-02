@@ -158,7 +158,7 @@ def test_ec2_node_resources_match_compute_stateful_zone():
             memory=MemoryRequirement(gib=300),
             disk=DiskRequirement(gib=20_000),
         ),
-        [stateful_node_resources(i4i)],
+        [stateful_node_resources(i4i, headroom=0)],  # needed_cores allows for queueing
     )
     zone = compute_stateful_zone(
         instance=i4i,
@@ -565,14 +565,18 @@ def test_a_node_without_room_for_one_partition_cannot_serve_any_pin():
         assert placed.bottlenecks == [Bottleneck.disk_capacity]
 
 
-def test_measured_cpu_leaves_each_node_its_headroom():
-    node = CONTAINER.model_copy(update={"cpu": NodeCPU(count=8, headroom=0.25)})
+def test_cpu_leaves_each_node_its_headroom():
+    """48 vCPUs on 8-vCPU nodes: 6 nodes used fully, 8 keeping 25% idle."""
+    full = CONTAINER.model_copy(update={"cpu": NodeCPU(count=8)})
+    with_headroom = CONTAINER.model_copy(
+        update={"cpu": NodeCPU(count=8, headroom=0.25)}
+    )
 
-    staffed = place(Requirement(cpu=vcpus(48)), [node])
-    measured = place(Requirement(cpu=vcpus(48, add_headroom=True)), [node])
+    placed_full = place(Requirement(cpu=vcpus(48)), [full])
+    placed_headroom = place(Requirement(cpu=vcpus(48)), [with_headroom])
 
-    assert isinstance(staffed, Placement) and staffed.node_count == 6
-    assert isinstance(measured, Placement) and measured.node_count == 8
+    assert isinstance(placed_full, Placement) and placed_full.node_count == 6
+    assert isinstance(placed_headroom, Placement) and placed_headroom.node_count == 8
 
 
 @pytest.mark.parametrize(
