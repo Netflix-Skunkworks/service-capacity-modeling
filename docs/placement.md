@@ -4,11 +4,13 @@ This spec covers the interface in [#367](https://github.com/Netflix-Skunkworks/s
 
 ## Problem
 
-Each stateful model sizes a zone by picking an instance first, then converting its CPU, memory and disk needs into that instance's units inside `compute_stateful_zone`. That has three costs:
+Each stateful model loops over every instance type and works out CPU, memory and disk for each one separately. The requirement only exists inside that per-instance calculation, so a model can't state what a workload needs until it has picked an instance type. That has three costs:
 
-- **No shape-free answer:** a model can't say "this workload needs 552 cores of i4i.2xlarge" without also deciding the node.
+- **One instance type per plan:** each instance is sized on its own, so nothing can say whether a mix of types, such as c7a, m7a and r7a at one size, can serve the same plan.
 - **Nothing but EC2:** a container slice, or anything else that isn't an `Instance`, can't be sized.
-- **No reasons:** when a shape doesn't fit, the model gets a node count or an exception, not which resource blocked it.
+- **No reasons:** when an instance doesn't fit, the model gets a node count or an exception, not which resource blocked it.
+
+The interface below flips the order: state the requirement once, then place it on one node type or several.
 
 ## The interface
 
