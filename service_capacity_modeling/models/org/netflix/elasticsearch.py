@@ -343,7 +343,10 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
                 disk=DiskRequirement(gib=needed_disk_gib),
                 network_mbps=data_requirement.network_mbps.mid,
             ),
-            stateful_node_resources(instance, reserve_memory=reserve_memory),
+            # Sqrt-staffed CPU already allows for queueing: no node headroom.
+            stateful_node_resources(
+                instance, reserve_memory=reserve_memory, headroom=0
+            ),
             drive,
             # Take into account the reads per read
             # from the per node dataset using leveled compaction
