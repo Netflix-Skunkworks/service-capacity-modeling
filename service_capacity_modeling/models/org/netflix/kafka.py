@@ -93,7 +93,7 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
     copies_per_region: int,
     hot_retention_seconds: float,
     zones_per_region: int = 3,
-) -> Tuple[CapacityRequirement, Tuple[str, ...], CPURequirement]:
+) -> Tuple[CapacityRequirement, Tuple[str, ...], CPURequirement, Optional[float]]:
     """Estimate the capacity required for one zone given a regional desire
 
     The input desires should be the **regional** desire, and this function will
@@ -176,12 +176,14 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
             current_capacity=normalize_midpoint_desires.current_clusters.zonal[0],
             buffers=desires.buffers,
         ).cpu_requirement()
+        node_headroom: Optional[float] = None
     else:
         # Sqrt staffing already allows for queueing.
         cpu = CPURequirement(
             count=sqrt_staffed_cores(normalized_to_mib) / zones_per_region,
             reference_shape=desires.reference_shape,
         )
+        node_headroom = 0
         # We have no existing utilization to go from
         needed_cores = (
             normalize_cores(
@@ -238,6 +240,7 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
         ),
         ("spend", "disk", "mem"),
         cpu,
+        node_headroom,
     )
 
 
@@ -338,7 +341,7 @@ def _estimate_kafka_cluster_zonal(  # noqa: C901
             f"instance is {instance.family}",
         )
 
-    requirement, regrets, cpu = _estimate_kafka_requirement(
+    requirement, regrets, cpu, node_headroom = _estimate_kafka_requirement(
         instance=instance,
         desires=desires,
         zones_per_region=zones_per_region,
@@ -416,7 +419,9 @@ def _estimate_kafka_cluster_zonal(  # noqa: C901
             network_mbps=requirement.network_mbps.mid,
         ),
         stateful_node_resources(
-            instance, reserve_memory=lambda _instance_mem_gib: reserved_mem_gib
+            instance,
+            reserve_memory=lambda _instance_mem_gib: reserved_mem_gib,
+            headroom=node_headroom,
         ),
         drive,
         # Leave 2x overhead for both reads and writes.
