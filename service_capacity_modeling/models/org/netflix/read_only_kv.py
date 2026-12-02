@@ -57,6 +57,7 @@ from service_capacity_modeling.models.common import EFFECTIVE_DISK_PER_NODE_GIB
 from service_capacity_modeling.models.common import get_effective_disk_per_node_gib
 from service_capacity_modeling.models.common import upsert_params
 from service_capacity_modeling.models.common import normalize_cores
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.common import simple_network_mbps
 from service_capacity_modeling.models.common import sqrt_staffed_cores
 from service_capacity_modeling.models.common import usable_memory_gib
@@ -414,13 +415,23 @@ def _estimate_read_only_kv_cluster(
     memory = _memory_placement(desires, args)
     if requirement is None or node is None or memory is None:
         return None
+    # Sqrt-staffed or given cores already allow for queueing on instance.
+    demand = requirement.model_copy(
+        update={
+            "cpu": requirement.cpu.model_copy(
+                update={
+                    "count": demand_from_staffed_cores(requirement.cpu.count, instance)
+                }
+            )
+        }
+    )
     assert instance.drive is not None  # read_only_kv_node requires local disks
     partitions = requirement.partitions
     assert partitions is not None  # read_only_kv_requirement always sets them
 
     layout = _pins(args)
     placed = place(
-        requirement,
+        demand,
         [node],
         min_count=MIN_NODES,
         max_count=args.max_regional_size,

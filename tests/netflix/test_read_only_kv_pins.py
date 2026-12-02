@@ -19,6 +19,7 @@ from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import default_reference_shape
 from service_capacity_modeling.interface import Excuse
 from service_capacity_modeling.interface import QueryPattern
+from service_capacity_modeling.models.common import demand_from_staffed_cores
 from service_capacity_modeling.models.placement import cpu_to_ncu
 from service_capacity_modeling.models.placement import DoesNotFit
 from service_capacity_modeling.models.placement import NodeCPU
@@ -197,8 +198,20 @@ def test_an_ec2_node_places_like_the_model_plans():
         if node is None or not isinstance(plan, CapacityPlan):
             continue
         compared += 1
+        # The model's sqrt-staffed cores already allow for queueing.
+        demand = requirement.model_copy(
+            update={
+                "cpu": requirement.cpu.model_copy(
+                    update={
+                        "count": demand_from_staffed_cores(
+                            requirement.cpu.count, instance
+                        )
+                    }
+                )
+            }
+        )
         placed = place(
-            requirement, [node], min_count=MIN_NODES, max_count=args.max_regional_size
+            demand, [node], min_count=MIN_NODES, max_count=args.max_regional_size
         )
         assert isinstance(placed, Placement), name
         assert requirement.partitions is not None, name
