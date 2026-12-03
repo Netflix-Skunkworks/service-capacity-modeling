@@ -950,6 +950,51 @@ scenarios.extend(
     ]
 )
 
+# Existing Elasticsearch clusters as callers describe them for a resize: the
+# entered data size plus each zone's data-node shape, peak busy CPU and disk
+# used per node. Measured disk is already compressed and holds every copy, so
+# compression is 1 and the three default copies fill the measured disk.
+scenarios.extend(
+    [
+        (
+            "org.netflix.elasticsearch",
+            "us-east-1",
+            CapacityDesires(
+                service_tier=1,
+                data_shape=DataShape(
+                    estimated_state_size_gib=certain_int(
+                        nodes_per_zone * disk_gib_per_node
+                    ),
+                    estimated_compression_ratio=certain_float(1),
+                ),
+                current_clusters=CurrentClusters(
+                    zonal=[
+                        CurrentZoneClusterCapacity(
+                            cluster_type="elasticsearch-data",
+                            cluster_instance_name=instance_name,
+                            cluster_instance_count=certain_int(nodes_per_zone),
+                            cpu_utilization=certain_float(cpu_percent),
+                            disk_utilization_gib=certain_float(disk_gib_per_node),
+                        )
+                    ]
+                    * 3
+                ),
+            ),
+            None,
+            name,
+        )
+        for name, instance_name, nodes_per_zone, cpu_percent, disk_gib_per_node in (
+            ("elasticsearch_existing_cpu_bound", "i4i.4xlarge", 10, 45, 1000),
+            ("elasticsearch_existing_overprovisioned", "i4i.4xlarge", 10, 15, 1000),
+            ("elasticsearch_existing_disk_bound", "i3en.2xlarge", 6, 8, 3000),
+            # Much more RAM per GiB of data than a disk-dense family offers
+            ("elasticsearch_existing_ram_dense", "r6id.8xlarge", 20, 5, 300),
+            # More data nodes per zone than the model's default regional cap
+            ("elasticsearch_existing_over_zone_cap", "i4i.2xlarge", 50, 20, 900),
+        )
+    ]
+)
+
 # EVCache scenarios
 # Tiny EVCache - new cluster with a two-node minimum per zone
 evcache_tiny = CapacityDesires(
