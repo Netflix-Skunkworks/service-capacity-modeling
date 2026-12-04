@@ -104,13 +104,15 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
     jvm_memory_overhead: float = 1.2,
     current_cores: Optional[float] = None,
     current_disk_gib: Optional[float] = None,
+    min_memory_gib: float = 0,
 ) -> CapacityRequirement:
     """Estimate the capacity required for one zone given a regional desire
 
     The input desires should be the **regional** desire, and this function will
     return the zonal capacity requirement. For a current cluster,
     ``current_cores`` (vCPUs of ``instance``) and ``current_disk_gib`` (disk
-    used) are regional figures measured from it and replace the estimates.
+    used) are regional figures measured from it and replace the estimates,
+    and ``min_memory_gib`` floors the zonal memory requirement.
     """
     # NOTE: ElasticSearch is only using buffers for disk but CPU and disk
     # have hard coded values. In a follow-up change these values (1.5 and 2)
@@ -160,7 +162,7 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
     # Now convert to per zone
     needed_cores = needed_cores // zones_in_region
     needed_disk = needed_disk // zones_in_region
-    needed_memory = int(needed_memory // zones_in_region)
+    needed_memory = max(int(needed_memory // zones_in_region), min_memory_gib)
     logger.debug(
         "Need (cpu, mem, disk, working) = (%s, %s, %s, %f)",
         needed_cores,
@@ -231,6 +233,14 @@ class NflxElasticsearchArguments(BaseModel):
         description="When sizing from current_clusters, the highest fraction "
         "of each data node's disk the measured peak usage may fill",
     )
+    min_page_cache_fraction: float = Field(
+        default=0.5,
+        ge=0,
+        le=1,
+        description="When sizing from current_clusters, the smallest fraction "
+        "of the current data nodes' page cache (RAM left after the heap and "
+        "reserves) a recommendation keeps",
+    )
 
 
 class NflxElasticsearchDataCapacityModel(CapacityModel):
@@ -249,7 +259,7 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         return desires
 
     @staticmethod
-    def capacity_plan(
+    def capacity_plan(  # pylint: disable=too-many-statements
         instance: Instance,
         drive: Drive,
         context: RegionContext,
@@ -271,6 +281,9 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         )
         max_disk_utilization: float = extra_model_arguments.get(
             "max_disk_utilization", 0.70
+        )
+        min_page_cache_fraction: float = extra_model_arguments.get(
+            "min_page_cache_fraction", 0.5
         )
 
         # the ratio of traffic that should be handled by search nodes.
@@ -319,9 +332,11 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         ]
         current_cores: Optional[float] = None
         current_disk_gib: Optional[float] = None
+        min_memory_gib = 0.0
         if current_zones:
             busy_ncu_per_zone = 0.0
             disk_used_gib_per_zone = 0.0
+            page_cache_gib_per_zone = 0.0
             for zone in current_zones:
                 # The schema defaults both to 0, which must not read as idle
                 if zone.cpu_utilization.mid <= 0 or zone.disk_utilization_gib.mid <= 0:
@@ -343,12 +358,20 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
                 disk_used_gib_per_zone = max(
                     disk_used_gib_per_zone, zone.disk_utilization_gib.mid * zone_count
                 )
+                page_cache_gib_per_zone = max(
+                    page_cache_gib_per_zone,
+                    usable_memory_gib(zone_instance, reserve_memory) * zone_count,
+                )
             current_cores = (
                 zones_in_region
                 * busy_ncu_per_zone
                 / (cpu_to_ncu(1, instance) * max_cpu_utilization)
             )
             current_disk_gib = zones_in_region * disk_used_gib_per_zone
+            # Searches lean on the OS page cache, which nothing here measures.
+            # Keeping a share of today's bounds how far one resize can cut it,
+            # e.g. onto a family with far less RAM per GiB of data.
+            min_memory_gib = min_page_cache_fraction * page_cache_gib_per_zone
 
         _rps = desires.query_pattern.estimated_read_per_second.mid // zones_in_region
 
@@ -380,6 +403,7 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             max_rps_to_disk=max_rps_to_disk,
             current_cores=current_cores,
             current_disk_gib=current_disk_gib,
+            min_memory_gib=min_memory_gib,
         )
         data_write_per_sec = (
             desires.query_pattern.estimated_write_per_second.mid // zones_in_region
