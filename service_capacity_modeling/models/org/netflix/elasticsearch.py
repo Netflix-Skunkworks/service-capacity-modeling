@@ -3,6 +3,7 @@ import math
 from typing import Any
 from typing import Callable
 from typing import Dict
+from typing import List
 from typing import Optional
 from typing import Tuple
 from typing import Union
@@ -22,18 +23,21 @@ from service_capacity_modeling.interface import CapacityRequirement
 from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
 from service_capacity_modeling.interface import Clusters
+from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Drive
 from service_capacity_modeling.interface import Excuse
 from service_capacity_modeling.interface import FixedInterval
 from service_capacity_modeling.interface import Instance
 from service_capacity_modeling.interface import Interval
+from service_capacity_modeling.interface import normalized_aws_size
 from service_capacity_modeling.interface import QueryPattern
 from service_capacity_modeling.interface import RegionContext
 from service_capacity_modeling.interface import Requirements
 from service_capacity_modeling.interface import ZoneClusterCapacity
 from service_capacity_modeling.models import CapacityModel
 from service_capacity_modeling.models import ChildDesiresConfig
+from service_capacity_modeling.models import RANK_PENALTIES
 from service_capacity_modeling.models.common import buffer_for_components
 from service_capacity_modeling.models.common import compute_stateful_zone
 from service_capacity_modeling.models.common import cpu_to_ncu
@@ -200,6 +204,34 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
 # pylint: disable=too-many-locals
 
 
+def _rank_penalties(
+    instance: Instance,
+    current_zones: List[CurrentZoneClusterCapacity],
+    large_instance_regret: float,
+    min_instance_change_savings: float,
+) -> Dict[str, float]:
+    """Fractions of a data-node plan's cost added to its rank, as in Cassandra.
+
+    Big nodes are slow to recover and, with the heap capped at 32 GiB, add
+    little heap per dollar, so sizes above 8xlarge rank as if they cost more.
+    Changing a current cluster's instance type is a migration, so another type
+    has to be min_instance_change_savings cheaper, before any size penalty.
+    """
+    penalties: Dict[str, float] = {}
+    instance_size = float(normalized_aws_size(instance.name))
+    if large_instance_regret > 0 and instance_size > 8:
+        penalties["large_instance"] = large_instance_regret * (instance_size - 8) / 8
+    if (
+        min_instance_change_savings > 0
+        and current_zones
+        and instance.name not in {zone.cluster_instance_name for zone in current_zones}
+    ):
+        penalties["instance_change"] = min_instance_change_savings / (
+            1 - min_instance_change_savings
+        )
+    return penalties
+
+
 class NflxElasticsearchArguments(BaseModel):
     copies_per_region: int = Field(
         default=3,
@@ -243,6 +275,20 @@ class NflxElasticsearchArguments(BaseModel):
         "applies to each data zone's disk_utilization_gib.mid, which should be "
         "the peak disk used per node",
     )
+    large_instance_regret: float = Field(
+        default=0.2,
+        ge=0,
+        description="Graduated penalty on data-node sizes above 8xlarge. A plan "
+        "ranks as if it cost penalty * (normalized_size - 8) / 8 more. Set to 0 "
+        "to disable.",
+    )
+    min_instance_change_savings: float = Field(
+        default=0.10,
+        ge=0,
+        lt=1,
+        description="When sizing from current_clusters, how much cheaper "
+        "another data-node instance type must be to replace the current one",
+    )
 
 
 class NflxElasticsearchDataCapacityModel(CapacityModel):
@@ -261,7 +307,7 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         return desires
 
     @staticmethod
-    def capacity_plan(
+    def capacity_plan(  # pylint: disable=too-many-statements
         instance: Instance,
         drive: Drive,
         context: RegionContext,
@@ -460,10 +506,17 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             return excuse
         data_cluster.cluster_type = "elasticsearch-data"
 
+        penalties = _rank_penalties(
+            instance,
+            current_zones,
+            args.large_instance_regret,
+            args.min_instance_change_savings,
+        )
         # Communicate to the actual provision that if we want reduced RF
         params = {
             "elasticsearch.copies": copies_per_region,
             EFFECTIVE_DISK_PER_NODE_GIB: max_data_per_node_gib,
+            **({RANK_PENALTIES: penalties} if penalties else {}),
         }
         upsert_params(data_cluster, params)
 
@@ -487,12 +540,12 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             regional=[],
         )
 
-        plan = CapacityPlan(
+        # The planner keeps the lowest rank
+        return CapacityPlan(
             requirements=Requirements(zonal=[data_requirement] * zones_in_region),
             candidate_clusters=clusters,
+            rank=float(clusters.total_annual_cost) * (1 + sum(penalties.values())),
         )
-
-        return plan
 
 
 class NflxElasticsearchMasterCapacityModel(CapacityModel):
