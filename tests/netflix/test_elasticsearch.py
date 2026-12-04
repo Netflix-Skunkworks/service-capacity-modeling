@@ -384,7 +384,7 @@ _MEMORY_BOUND_DESIRES = CapacityDesires(
 )
 
 
-def test_es_memory_bound_data_nodes_pick_cheapest_size():
+def test_es_memory_bound_data_nodes_avoid_sizes_above_8xlarge():
     plans = planner.plan_certain(
         model_name="org.netflix.elasticsearch.node",
         region="us-east-1",
@@ -392,10 +392,9 @@ def test_es_memory_bound_data_nodes_pick_cheapest_size():
         instance_families=["r6id"],
     )
 
-    # Plans rank on cost alone, so the largest size that is cheapest wins
-    assert plans[0].rank == 0
+    # r6id.16xlarge costs about 7% less but ranks 20% costlier
     assert {zone.instance.name for zone in plans[0].candidate_clusters.zonal} == {
-        "r6id.16xlarge"
+        "r6id.8xlarge"
     }
 
 
