@@ -19,6 +19,7 @@ from service_capacity_modeling.interface import BufferComponent
 from service_capacity_modeling.interface import Buffers
 from service_capacity_modeling.interface import CapacityDesires
 from service_capacity_modeling.interface import CapacityPlan
+from service_capacity_modeling.interface import CapacityRegretParameters
 from service_capacity_modeling.interface import CapacityRequirement
 from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
@@ -277,8 +278,8 @@ class NflxElasticsearchArguments(BaseModel):
         default=0.2,
         ge=0,
         description="Graduated penalty on data-node sizes above 8xlarge. A plan "
-        "ranks as if it cost penalty * (normalized_size - 8) / 8 more. Set to 0 "
-        "to disable.",
+        "ranks, and adds regret, as if it cost penalty * (normalized_size - 8) / 8 "
+        "more. Set to 0 to disable.",
     )
     min_instance_change_savings: float = Field(
         default=0.10,
@@ -303,6 +304,25 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         desires = CapacityModel.default_desires(user_desires, extra_model_arguments)
         desires.buffers = NflxElasticsearchDataCapacityModel.default_buffers()
         return desires
+
+    @staticmethod
+    def regret(
+        regret_params: CapacityRegretParameters,
+        optimal_plan: CapacityPlan,
+        proposed_plan: CapacityPlan,
+    ) -> Dict[str, float]:
+        regrets = CapacityModel.regret(regret_params, optimal_plan, proposed_plan)
+
+        # Uncertain planning weighs big nodes the way rank does. Changing type
+        # is a fixed switching cost, not a risk that depends on which plan is
+        # optimal, so like Cassandra it only shapes rank.
+        zonal = proposed_plan.candidate_clusters.zonal
+        penalties = zonal[0].cluster_params.get(RANK_PENALTIES, {}) if zonal else {}
+        if "large_instance" in penalties:
+            regrets["large_instance"] = penalties["large_instance"] * float(
+                sum(cluster.annual_cost for cluster in zonal)
+            )
+        return regrets
 
     @staticmethod
     def capacity_plan(  # pylint: disable=too-many-statements
