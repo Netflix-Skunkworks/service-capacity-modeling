@@ -2,15 +2,22 @@ import math
 from collections import Counter
 from collections import defaultdict
 
+import pytest
+
 from service_capacity_modeling.capacity_planner import planner
 from service_capacity_modeling.hardware import shapes
 from service_capacity_modeling.interface import CapacityDesires
+from service_capacity_modeling.interface import CapacityRegretParameters
+from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchArguments,
+)
+from service_capacity_modeling.models.org.netflix.elasticsearch import (
+    NflxElasticsearchDataCapacityModel,
 )
 from tests.util import assert_similar_compute
 
@@ -360,3 +367,53 @@ def test_es_100_gib_plan_can_use_r5d_xlarge_data_nodes():
         cluster.cluster_params["required_nodes_by_type"]["memory"]
         for cluster in data_clusters
     } == {1}
+
+
+# A read-heavy cluster that must keep 30% of its data in memory. The heap is
+# capped at 32 GiB per node, so larger nodes leave more page cache per dollar.
+_MEMORY_BOUND_DESIRES = CapacityDesires(
+    service_tier=1,
+    query_pattern=QueryPattern(
+        estimated_read_per_second=certain_int(50_000),
+        estimated_write_per_second=certain_int(1000),
+    ),
+    data_shape=DataShape(
+        estimated_state_size_gib=certain_int(10_000),
+        estimated_working_set_percent=certain_float(0.3),
+    ),
+)
+
+
+def test_es_memory_bound_data_nodes_pick_cheapest_size():
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_MEMORY_BOUND_DESIRES,
+        instance_families=["r6id"],
+    )
+
+    # Plans rank on cost alone, so the largest size that is cheapest wins
+    assert plans[0].rank == 0
+    assert {zone.instance.name for zone in plans[0].candidate_clusters.zonal} == {
+        "r6id.16xlarge"
+    }
+
+
+@pytest.mark.parametrize("instance_name", ["r6id.8xlarge", "r6id.24xlarge"])
+def test_es_data_node_regret_ignores_size(instance_name):
+    optimal, proposed = (
+        planner.plan_certain(
+            model_name="org.netflix.elasticsearch.node",
+            region="us-east-1",
+            desires=_MEMORY_BOUND_DESIRES,
+            instance_families=[name],
+        )[0]
+        for name in ("r6id.8xlarge", instance_name)
+    )
+
+    regrets = NflxElasticsearchDataCapacityModel.regret(
+        CapacityRegretParameters(), optimal, proposed
+    )
+
+    # The uncertain planner weighs only spend, disk and memory
+    assert set(regrets) == {"spend", "disk", "mem"}
