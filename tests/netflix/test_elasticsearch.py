@@ -384,7 +384,7 @@ _MEMORY_BOUND_DESIRES = CapacityDesires(
 )
 
 
-def test_es_memory_bound_data_nodes_pick_cheapest_size():
+def test_es_memory_bound_data_nodes_avoid_sizes_above_8xlarge():
     plans = planner.plan_certain(
         model_name="org.netflix.elasticsearch.node",
         region="us-east-1",
@@ -392,15 +392,16 @@ def test_es_memory_bound_data_nodes_pick_cheapest_size():
         instance_families=["r6id"],
     )
 
-    # Plans rank on cost alone, so the largest size that is cheapest wins
-    assert plans[0].rank == 0
+    # r6id.16xlarge costs about 7% less but ranks 20% costlier
     assert {zone.instance.name for zone in plans[0].candidate_clusters.zonal} == {
-        "r6id.16xlarge"
+        "r6id.8xlarge"
     }
 
 
-@pytest.mark.parametrize("instance_name", ["r6id.8xlarge", "r6id.24xlarge"])
-def test_es_data_node_regret_ignores_size(instance_name):
+@pytest.mark.parametrize(
+    "instance_name,penalty", [("r6id.8xlarge", 0), ("r6id.24xlarge", 0.4)]
+)
+def test_es_data_node_regret_penalizes_sizes_above_8xlarge(instance_name, penalty):
     optimal, proposed = (
         planner.plan_certain(
             model_name="org.netflix.elasticsearch.node",
@@ -415,5 +416,7 @@ def test_es_data_node_regret_ignores_size(instance_name):
         CapacityRegretParameters(), optimal, proposed
     )
 
-    # The uncertain planner weighs only spend, disk and memory
-    assert set(regrets) == {"spend", "disk", "mem"}
+    # The uncertain planner weighs the same size penalty as rank
+    assert regrets.get("large_instance", 0) == pytest.approx(
+        penalty * proposed.candidate_clusters.total_annual_cost
+    )
