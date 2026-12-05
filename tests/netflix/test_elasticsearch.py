@@ -10,6 +10,8 @@ from service_capacity_modeling.interface import CapacityDesires
 from service_capacity_modeling.interface import CapacityRegretParameters
 from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
+from service_capacity_modeling.interface import CurrentClusters
+from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
@@ -419,4 +421,94 @@ def test_es_data_node_regret_penalizes_sizes_above_8xlarge(instance_name, penalt
     # The uncertain planner weighs the same size penalty as rank
     assert regrets.get("large_instance", 0) == pytest.approx(
         penalty * proposed.candidate_clusters.total_annual_cost
+    )
+
+
+def _current_es_desires(instance_name, count, cpu_percent, disk_gib_per_node):
+    """Desires for resizing data nodes that measured the same in every zone."""
+    return CapacityDesires(
+        service_tier=1,
+        data_shape=DataShape(
+            estimated_state_size_gib=certain_int(count * disk_gib_per_node),
+            estimated_compression_ratio=certain_float(1),
+        ),
+        current_clusters=CurrentClusters(
+            zonal=[
+                CurrentZoneClusterCapacity(
+                    cluster_type="elasticsearch-data",
+                    cluster_instance_name=instance_name,
+                    cluster_instance_count=certain_int(count),
+                    cpu_utilization=certain_float(cpu_percent),
+                    disk_utilization_gib=certain_float(disk_gib_per_node),
+                )
+            ]
+            * 3
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "instance_name,cpu_percent,disk_gib_per_node,limit,expected_count",
+    [
+        # 10 nodes at 45% busy fit 15 at the 30% cap, with no extra reserve
+        # on top of the measured CPU
+        ("i4i.4xlarge", 45, 1000, "cpu", 15),
+        # 20,000 GiB used fills 70% of 7 nodes' 4657 GiB drives
+        ("i3en.2xlarge", 8, 2000, "disk_capacity", 7),
+        # Near idle and near empty, the page-cache floor keeps half the nodes
+        ("i4i.4xlarge", 5, 100, "memory", 5),
+    ],
+)
+def test_es_current_cluster_sizes_to_cpu_disk_and_page_cache_limits(
+    instance_name, cpu_percent, disk_gib_per_node, limit, expected_count
+):
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_current_es_desires(instance_name, 10, cpu_percent, disk_gib_per_node),
+        instance_families=[instance_name],
+    )
+
+    for zone in plans[0].candidate_clusters.zonal:
+        assert zone.count == expected_count
+        assert zone.cluster_params["required_nodes_by_type"][limit] == expected_count
+
+
+@pytest.mark.parametrize("cpu_percent,disk_gib_per_node", [(0, 1000), (45, 0)])
+def test_es_current_cluster_requires_measured_cpu_and_disk(
+    cpu_percent, disk_gib_per_node
+):
+    # The schema defaults both to 0, which must not read as an idle cluster
+    with pytest.raises(ValueError, match="needs a measured cpu_utilization"):
+        planner.plan_certain(
+            model_name="org.netflix.elasticsearch",
+            region="us-east-1",
+            desires=_current_es_desires(
+                "i4i.4xlarge", 10, cpu_percent, disk_gib_per_node
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "instance_name,expected_rank_per_cost",
+    [
+        ("r6id.8xlarge", 1),
+        # Another type has to be 10% cheaper to replace the current one
+        ("r5d.8xlarge", 1 + 1 / 9),
+        # The size penalty adds on top
+        ("r6id.24xlarge", 1 + 0.4 + 1 / 9),
+    ],
+)
+def test_es_current_cluster_rank_prefers_current_type_and_smaller_nodes(
+    instance_name, expected_rank_per_cost
+):
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_current_es_desires("r6id.8xlarge", 20, 5, 300),
+        instance_families=[instance_name],
+    )
+
+    assert plans[0].rank == pytest.approx(
+        plans[0].candidate_clusters.total_annual_cost * expected_rank_per_cost
     )
