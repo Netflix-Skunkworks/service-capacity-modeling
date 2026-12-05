@@ -401,8 +401,10 @@ def test_es_memory_bound_data_nodes_avoid_sizes_above_8xlarge():
     }
 
 
-@pytest.mark.parametrize("instance_name", ["r6id.8xlarge", "r6id.24xlarge"])
-def test_es_data_node_regret_ignores_size(instance_name):
+@pytest.mark.parametrize(
+    "instance_name,penalty", [("r6id.8xlarge", 0), ("r6id.24xlarge", 0.4)]
+)
+def test_es_data_node_regret_penalizes_sizes_above_8xlarge(instance_name, penalty):
     optimal, proposed = (
         planner.plan_certain(
             model_name="org.netflix.elasticsearch.node",
@@ -427,12 +429,20 @@ def test_es_data_node_regret_ignores_size(instance_name):
         if cost_delta >= 0
         else regret_params.spend.under_provision_cost
     )
-    # These plans meet the same disk and memory requirements; only spend differs.
+    # Requirements match; regret includes spend and the large-instance penalty.
     assert regrets == pytest.approx(
         {
             "spend": (abs(cost_delta) * spend_weight) ** regret_params.spend.exponent,
             "disk": 0.0,
             "mem": 0.0,
+            **(
+                {
+                    "large_instance": penalty
+                    * proposed.candidate_clusters.total_annual_cost
+                }
+                if penalty
+                else {}
+            ),
         }
     )
 
