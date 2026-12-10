@@ -10,6 +10,7 @@ from typing import Union
 from pydantic import BaseModel
 from pydantic import Field
 
+from service_capacity_modeling.hardware import shapes
 from service_capacity_modeling.interface import AccessConsistency
 from service_capacity_modeling.interface import AccessPattern
 from service_capacity_modeling.interface import Buffer
@@ -35,6 +36,7 @@ from service_capacity_modeling.models import CapacityModel
 from service_capacity_modeling.models import ChildDesiresConfig
 from service_capacity_modeling.models.common import buffer_for_components
 from service_capacity_modeling.models.common import compute_stateful_zone
+from service_capacity_modeling.models.common import cpu_to_ncu
 from service_capacity_modeling.models.common import EFFECTIVE_DISK_PER_NODE_GIB
 from service_capacity_modeling.models.common import get_effective_disk_per_node_gib
 from service_capacity_modeling.models.common import normalize_cores
@@ -100,11 +102,17 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
     zones_in_region: int = 3,
     copies_per_region: int = 3,
     jvm_memory_overhead: float = 1.2,
+    current_cores: Optional[float] = None,
+    current_disk_gib: Optional[float] = None,
 ) -> CapacityRequirement:
     """Estimate the capacity required for one zone given a regional desire
 
     The input desires should be the **regional** desire, and this function will
-    return the zonal capacity requirement
+    return the zonal capacity requirement. For a current cluster,
+    ``current_cores`` (vCPUs of ``instance``) and ``current_disk_gib`` (disk
+    used) are regional figures measured from it and replace the estimates.
+    Measured CPU already reflects its requests, so a current cluster needs no
+    memory or network estimated from request rates.
     """
     # NOTE: ElasticSearch is only using buffers for disk but CPU and disk
     # have hard coded values. In a follow-up change these values (1.5 and 2)
@@ -112,18 +120,26 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
     # stateful models (e.g. cassandra / EVCache, kafka)
 
     # Keep half of the cores free for background work (merging mostly)
-    needed_cores = normalize_cores(
-        core_count=math.ceil(sqrt_staffed_cores(desires) * 1.5),
-        target_shape=instance,
-        reference_shape=desires.reference_shape,
+    needed_cores = (
+        normalize_cores(
+            core_count=math.ceil(sqrt_staffed_cores(desires) * 1.5),
+            target_shape=instance,
+            reference_shape=desires.reference_shape,
+        )
+        if current_cores is None
+        else math.ceil(current_cores)
     )
     # Keep half of the bandwidth available for backup
-    needed_network_mbps = simple_network_mbps(desires) * 2
+    needed_network_mbps = (
+        simple_network_mbps(desires) * 2 if current_cores is None else 0
+    )
 
     needed_disk = math.ceil(
         (1.0 / desires.data_shape.estimated_compression_ratio.mid)
         * desires.data_shape.estimated_state_size_gib.mid
-        * copies_per_region,
+        * copies_per_region
+        if current_disk_gib is None
+        else current_disk_gib
     )
 
     # Rough estimate of how many instances we would need just for the CPU
@@ -143,7 +159,11 @@ def _estimate_elasticsearch_requirement(  # noqa: E501 pylint: disable=too-many-
 
     # If disk RPS will be smaller than our target because there are no
     # reads, we don't need to hold as much data in memory
-    needed_memory = min(working_set, rps_working_set) * needed_disk + network_heap
+    needed_memory = (
+        min(working_set, rps_working_set) * needed_disk + network_heap
+        if current_cores is None
+        else 0
+    )
 
     # Now convert to per zone
     needed_cores = needed_cores // zones_in_region
@@ -205,6 +225,24 @@ class NflxElasticsearchArguments(BaseModel):
         description="Require data node zonal clusters to be this size (force "
         "vertical scaling)",
     )
+    max_cpu_utilization: float = Field(
+        default=0.30,
+        gt=0,
+        le=1,
+        description="When sizing from current_clusters, the highest busy CPU "
+        "fraction the recommended data nodes may run at. It applies to each data "
+        "zone's cpu_utilization.mid, which should be the peak hourly cluster "
+        "average busy CPU, in percent",
+    )
+    max_disk_utilization: float = Field(
+        default=0.70,
+        gt=0,
+        le=1,
+        description="When sizing from current_clusters, the highest fraction "
+        "of each recommended data node's disk that measured usage may fill. It "
+        "applies to each data zone's disk_utilization_gib.mid, which should be "
+        "the peak disk used per node",
+    )
 
 
 class NflxElasticsearchDataCapacityModel(CapacityModel):
@@ -240,6 +278,8 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             "max_local_data_per_node_gib",
             extra_model_arguments.get("max_local_disk_gib", 8192),
         )
+        # Rejects out-of-range arguments, e.g. a 0 cap that would divide by zero
+        args = NflxElasticsearchArguments.model_validate(extra_model_arguments)
 
         # the ratio of traffic that should be handled by search nodes.
         #  0.0 = no search nodes, all searches handled by data nodes
@@ -274,6 +314,51 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
 
         zones_in_region = context.zones_in_region
 
+        # A current cluster is sized from what its data nodes measured, every
+        # zone like the busiest and fullest one. Measured CPU already includes
+        # merges and GC, so it skips the 1.5x background reserve, and measured
+        # disk already holds every copy after compression. Zones without a
+        # cluster_type are data zones; master and search zones are skipped.
+        current_zones = [
+            zone
+            for zone in (
+                desires.current_clusters.zonal if desires.current_clusters else []
+            )
+            if zone.cluster_type in (None, "elasticsearch-data")
+        ]
+        current_cores: Optional[float] = None
+        current_disk_gib: Optional[float] = None
+        if current_zones:
+            busy_ncu_per_zone = 0.0
+            disk_used_gib_per_zone = 0.0
+            for zone in current_zones:
+                # The schema defaults both to 0, which must not read as idle
+                if zone.cpu_utilization.mid <= 0 or zone.disk_utilization_gib.mid <= 0:
+                    raise ValueError(
+                        "Every data zone in current_clusters needs a measured "
+                        "cpu_utilization and disk_utilization_gib. "
+                        "Omit current_clusters to size from the data size."
+                    )
+                zone_instance = zone.cluster_instance or shapes.instance(
+                    zone.cluster_instance_name
+                )
+                zone_count = zone.cluster_instance_count.mid
+                busy_ncu_per_zone = max(
+                    busy_ncu_per_zone,
+                    zone.cpu_utilization.mid
+                    / 100
+                    * cpu_to_ncu(zone_instance.cpu * zone_count, zone_instance),
+                )
+                disk_used_gib_per_zone = max(
+                    disk_used_gib_per_zone, zone.disk_utilization_gib.mid * zone_count
+                )
+            current_cores = (
+                zones_in_region
+                * busy_ncu_per_zone
+                / (cpu_to_ncu(1, instance) * args.max_cpu_utilization)
+            )
+            current_disk_gib = zones_in_region * disk_used_gib_per_zone
+
         _rps = desires.query_pattern.estimated_read_per_second.mid // zones_in_region
 
         data_rps = _rps / (search_to_data_rps_ratio + 1)
@@ -302,6 +387,8 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             zones_in_region=zones_in_region,
             copies_per_region=copies_per_region,
             max_rps_to_disk=max_rps_to_disk,
+            current_cores=current_cores,
+            current_disk_gib=current_disk_gib,
         )
         data_write_per_sec = (
             desires.query_pattern.estimated_write_per_second.mid // zones_in_region
@@ -319,9 +406,13 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         # io2/gp2 so for now we're just hardcoding.
         data_write_io_per_sec = (1 + 10) * max(1, data_write_bytes_per_sec // 16384)
 
-        disk_buffer_ratio = buffer_for_components(
-            buffers=desires.buffers, components=[BufferComponent.disk]
-        ).ratio
+        disk_buffer_ratio = (
+            buffer_for_components(
+                buffers=desires.buffers, components=[BufferComponent.disk]
+            ).ratio
+            if current_disk_gib is None
+            else 1 / args.max_disk_utilization
+        )
         needed_disk_gib = data_requirement.disk_gib.mid * disk_buffer_ratio
         max_data_per_node_gib = get_effective_disk_per_node_gib(
             instance,
@@ -337,15 +428,25 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
         data_cluster = compute_stateful_zone(
             instance=instance,
             drive=drive,
-            needed_cores=_zonal_sizing_cores(desires, instance, zones_in_region),
+            needed_cores=(
+                _zonal_sizing_cores(desires, instance, zones_in_region)
+                if current_cores is None
+                else current_cores / zones_in_region
+            ),
             needed_disk_gib=needed_disk_gib,
             needed_memory_gib=int(data_requirement.mem_gib.mid),
             needed_network_mbps=data_requirement.network_mbps.mid,
             # Take into account the reads per read
             # from the per node dataset using leveled compaction
+            # A current cluster's measured CPU already reflects its requests, so
+            # it skips the disk IO estimated from request rates
             required_disk_ios=lambda size, count: (
-                _es_io_per_read(size) * math.ceil(data_rps / count),
-                data_write_io_per_sec / count,
+                (0, 0)
+                if current_cores is not None
+                else (
+                    _es_io_per_read(size) * math.ceil(data_rps / count),
+                    data_write_io_per_sec / count,
+                )
             ),
             # Elasticsearch clusters can auto-balance via shard placement
             cluster_size=lambda x: x,
