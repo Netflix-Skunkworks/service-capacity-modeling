@@ -3,6 +3,7 @@ from collections import Counter
 from collections import defaultdict
 
 import pytest
+from pydantic import ValidationError
 
 from service_capacity_modeling.capacity_planner import planner
 from service_capacity_modeling.hardware import shapes
@@ -10,6 +11,8 @@ from service_capacity_modeling.interface import CapacityDesires
 from service_capacity_modeling.interface import CapacityRegretParameters
 from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
+from service_capacity_modeling.interface import CurrentClusters
+from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
@@ -417,3 +420,129 @@ def test_es_data_node_regret_ignores_size(instance_name):
 
     # The uncertain planner weighs only spend, disk and memory
     assert set(regrets) == {"spend", "disk", "mem"}
+
+
+def _current_es_desires(instance_name, count, cpu_percent, disk_gib_per_node):
+    """Desires for resizing data nodes that measured the same in every zone."""
+    return CapacityDesires(
+        service_tier=1,
+        data_shape=DataShape(
+            estimated_state_size_gib=certain_int(count * disk_gib_per_node),
+            estimated_compression_ratio=certain_float(1),
+        ),
+        current_clusters=CurrentClusters(
+            zonal=[
+                CurrentZoneClusterCapacity(
+                    cluster_type="elasticsearch-data",
+                    cluster_instance_name=instance_name,
+                    cluster_instance_count=certain_int(count),
+                    cpu_utilization=certain_float(cpu_percent),
+                    disk_utilization_gib=certain_float(disk_gib_per_node),
+                )
+            ]
+            * 3
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "instance_name,cpu_percent,disk_gib_per_node,limit,expected_count",
+    [
+        # 10 nodes at 45% busy fit 15 at the 30% cap, with no extra reserve
+        # on top of the measured CPU
+        ("i4i.4xlarge", 45, 1000, "cpu", 15),
+        # 20,000 GiB used fills 70% of 7 nodes' 4657 GiB drives
+        ("i3en.2xlarge", 8, 2000, "disk_capacity", 7),
+    ],
+)
+def test_es_current_cluster_sizes_to_cpu_and_disk_limits(
+    instance_name, cpu_percent, disk_gib_per_node, limit, expected_count
+):
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_current_es_desires(instance_name, 10, cpu_percent, disk_gib_per_node),
+        instance_families=[instance_name],
+    )
+
+    for zone in plans[0].candidate_clusters.zonal:
+        assert zone.count == expected_count
+        assert zone.cluster_params["required_nodes_by_type"][limit] == expected_count
+
+
+@pytest.mark.parametrize("cpu_percent,disk_gib_per_node", [(0, 1000), (45, 0)])
+def test_es_current_cluster_requires_measured_cpu_and_disk(
+    cpu_percent, disk_gib_per_node
+):
+    # The schema defaults both to 0, which must not read as an idle cluster
+    with pytest.raises(ValueError, match="needs a measured cpu_utilization"):
+        planner.plan_certain(
+            model_name="org.netflix.elasticsearch",
+            region="us-east-1",
+            desires=_current_es_desires(
+                "i4i.4xlarge", 10, cpu_percent, disk_gib_per_node
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "extra_model_arguments",
+    [
+        {"max_cpu_utilization": 0},
+        {"max_cpu_utilization": 1.5},
+        {"max_disk_utilization": 0},
+    ],
+)
+def test_es_rejects_out_of_range_arguments(extra_model_arguments):
+    with pytest.raises(ValidationError):
+        planner.plan_certain(
+            model_name="org.netflix.elasticsearch",
+            region="us-east-1",
+            desires=_current_es_desires("i4i.4xlarge", 10, 45, 1000),
+            extra_model_arguments=extra_model_arguments,
+        )
+
+
+def test_es_current_cluster_reads_untagged_zones_and_skips_other_roles():
+    desires = _current_es_desires("i4i.4xlarge", 10, 45, 1000)
+    data_zone = desires.current_clusters.zonal[0]
+    # Callers may leave cluster_type unset; an unmeasured master zone is skipped
+    desires.current_clusters.zonal = [
+        data_zone.model_copy(update={"cluster_type": None}),
+        CurrentZoneClusterCapacity(
+            cluster_type="elasticsearch-master",
+            cluster_instance_name="r6a.xlarge",
+            cluster_instance_count=certain_int(1),
+        ),
+    ]
+
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=desires,
+        instance_families=["i4i.4xlarge"],
+    )
+
+    assert {zone.count for zone in plans[0].candidate_clusters.zonal} == {15}
+
+
+def test_es_current_cluster_ignores_request_rate_estimates():
+    desires = _current_es_desires("i4i.4xlarge", 10, 45, 1000)
+    # Estimated from these request rates, the working set would need 35 nodes
+    # per zone of memory
+    desires.query_pattern = QueryPattern(
+        estimated_read_per_second=certain_int(50_000),
+        estimated_write_per_second=certain_int(10_000),
+    )
+    desires.data_shape.estimated_working_set_percent = certain_float(0.3)
+
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=desires,
+        instance_families=["i4i.4xlarge"],
+    )
+
+    # Only the measured CPU and disk size it
+    zone = plans[0].candidate_clusters.zonal[0]
+    assert zone.count == zone.cluster_params["required_nodes_by_type"]["cpu"] == 15
