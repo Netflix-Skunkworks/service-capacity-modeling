@@ -387,7 +387,7 @@ _MEMORY_BOUND_DESIRES = CapacityDesires(
 )
 
 
-def test_es_memory_bound_data_nodes_pick_cheapest_size():
+def test_es_memory_bound_data_nodes_avoid_sizes_above_8xlarge():
     plans = planner.plan_certain(
         model_name="org.netflix.elasticsearch.node",
         region="us-east-1",
@@ -395,15 +395,16 @@ def test_es_memory_bound_data_nodes_pick_cheapest_size():
         instance_families=["r6id"],
     )
 
-    # Plans rank on cost alone, so the largest size that is cheapest wins
-    assert plans[0].rank == 0
+    # r6id.16xlarge costs about 7% less but ranks 20% costlier
     assert {zone.instance.name for zone in plans[0].candidate_clusters.zonal} == {
-        "r6id.16xlarge"
+        "r6id.8xlarge"
     }
 
 
-@pytest.mark.parametrize("instance_name", ["r6id.8xlarge", "r6id.24xlarge"])
-def test_es_data_node_regret_ignores_size(instance_name):
+@pytest.mark.parametrize(
+    "instance_name,penalty", [("r6id.8xlarge", 0), ("r6id.24xlarge", 0.4)]
+)
+def test_es_data_node_regret_penalizes_sizes_above_8xlarge(instance_name, penalty):
     optimal, proposed = (
         planner.plan_certain(
             model_name="org.netflix.elasticsearch.node",
@@ -418,8 +419,10 @@ def test_es_data_node_regret_ignores_size(instance_name):
         CapacityRegretParameters(), optimal, proposed
     )
 
-    # The uncertain planner weighs only spend, disk and memory
-    assert set(regrets) == {"spend", "disk", "mem"}
+    # The uncertain planner weighs the same size penalty as rank
+    assert regrets.get("large_instance", 0) == pytest.approx(
+        penalty * proposed.candidate_clusters.total_annual_cost
+    )
 
 
 def _current_es_desires(instance_name, count, cpu_percent, disk_gib_per_node):
@@ -491,6 +494,8 @@ def test_es_current_cluster_requires_measured_cpu_and_disk(
         {"max_cpu_utilization": 0},
         {"max_cpu_utilization": 1.5},
         {"max_disk_utilization": 0},
+        {"large_instance_regret": -0.1},
+        {"min_instance_change_savings": 1},
     ],
 )
 def test_es_rejects_out_of_range_arguments(extra_model_arguments):
@@ -546,3 +551,28 @@ def test_es_current_cluster_ignores_request_rate_estimates():
     # Only the measured CPU and disk size it
     zone = plans[0].candidate_clusters.zonal[0]
     assert zone.count == zone.cluster_params["required_nodes_by_type"]["cpu"] == 15
+
+
+@pytest.mark.parametrize(
+    "instance_name,expected_rank_per_cost",
+    [
+        ("r6id.8xlarge", 1),
+        # Another type has to be 10% cheaper to replace the current one
+        ("r5d.8xlarge", 1 + 1 / 9),
+        # The size penalty adds on top
+        ("r6id.24xlarge", 1 + 0.4 + 1 / 9),
+    ],
+)
+def test_es_current_cluster_rank_prefers_current_type_and_smaller_nodes(
+    instance_name, expected_rank_per_cost
+):
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_current_es_desires("r6id.8xlarge", 20, 5, 300),
+        instance_families=[instance_name],
+    )
+
+    assert plans[0].rank == pytest.approx(
+        plans[0].candidate_clusters.total_annual_cost * expected_rank_per_cost
+    )
