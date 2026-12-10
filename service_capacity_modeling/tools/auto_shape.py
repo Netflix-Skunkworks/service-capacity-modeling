@@ -19,6 +19,7 @@ from service_capacity_modeling.interface import Drive
 from service_capacity_modeling.interface import DriveType
 from service_capacity_modeling.interface import FixedInterval
 from service_capacity_modeling.interface import Instance
+from service_capacity_modeling.interface import Platform
 from service_capacity_modeling.interface import normalized_aws_size
 
 
@@ -359,6 +360,9 @@ def pull_family(  # pylint: disable=too-many-positional-arguments,too-many-local
             "net_mbps": aggregate_network_mbps(data["NetworkInfo"]),
             "drive": drive,
         }
+        architectures = data["ProcessorInfo"].get("SupportedArchitectures", [])
+        if "arm64" in architectures:
+            shape_kwargs["platforms"] = [Platform.arm64]
         ebs_optimized = data.get("EbsInfo", {}).get("EbsOptimizedInfo", {})
         if ebs_optimized:
             shape_kwargs.update(
@@ -476,8 +480,6 @@ def pull_rds_family(  # pylint: disable=too-many-locals
             f"ghz={cpu_ghz}, ram={ram_gib} GiB, net={net_mbps} Mbps, "
             f"platforms={platforms}"
         )
-        from service_capacity_modeling.interface import Platform
-
         new_instance = Instance(
             name=db_instance_class,
             cpu=vcpu_count,
