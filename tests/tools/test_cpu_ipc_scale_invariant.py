@@ -62,14 +62,14 @@ def test_cpu_ipc_scale_matches_instance_types(family: str) -> None:
 def test_turin_relative_cpu_capacity_matches_benchmark_gain(
     family: str, size: str
 ) -> None:
-    genoa = json.loads((SHAPES_DIR / f"auto_{family}7a.json").read_text())[
-        "instances"
-    ][f"{family}7a.{size}"]
-    turin = json.loads((SHAPES_DIR / f"auto_{family}8a.json").read_text())[
-        "instances"
-    ][f"{family}8a.{size}"]
+    genoa = json.loads((SHAPES_DIR / f"auto_{family}7a.json").read_text())["instances"][
+        f"{family}7a.{size}"
+    ]
+    turin = json.loads((SHAPES_DIR / f"auto_{family}8a.json").read_text())["instances"][
+        f"{family}8a.{size}"
+    ]
 
-    modeled_gain = (
-        turin["cpu_ghz"] * turin["cpu_ipc_scale"]
-    ) / (genoa["cpu_ghz"] * genoa["cpu_ipc_scale"])
+    modeled_gain = (turin["cpu_ghz"] * turin["cpu_ipc_scale"]) / (
+        genoa["cpu_ghz"] * genoa["cpu_ipc_scale"]
+    )
     assert 1.22 <= modeled_gain <= 1.26
