@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import botocore
 import pytest
 from botocore.stub import Stubber
@@ -9,6 +11,10 @@ from service_capacity_modeling.tools.auto_shape import guess_iops_per_gib
 from service_capacity_modeling.tools.auto_shape import pull_family
 from service_capacity_modeling.tools.auto_shape import CPUPerformance
 from service_capacity_modeling.tools.auto_shape import deduce_cpu_ipc_scale
+from service_capacity_modeling.tools.instance_families import GENOA_IPC
+from service_capacity_modeling.tools.instance_families import INSTANCE_TYPES
+from service_capacity_modeling.interface import Lifecycle
+from service_capacity_modeling.interface import Platform
 from tests.tools import mock_data
 
 
@@ -18,14 +24,18 @@ def mock_ec2():
     return ec2
 
 
-def _stub_family(client, family):
+def _stub_family(client, family, response=None):
     stub = Stubber(client)
     request = {
         "Filters": [
             {"Name": "instance-type", "Values": [f"{family}.*"]},
         ],
     }
-    stub.add_response("describe_instance_types", mock_data[family], request)
+    stub.add_response(
+        "describe_instance_types",
+        response if response is not None else mock_data[family],
+        request,
+    )
     stub.activate()
     return stub
 
@@ -78,6 +88,7 @@ def test_pull_family_m7a(mock_ec2):
     assert shape.cpu == 48
     assert shape.cpu_ghz == 3.7
     assert shape.cpu_ipc_scale == 1.5
+    assert shape.platforms == [Platform.amd64]
     # AWS claims it has 192 GiB, real launches say 184, treating their GiB (base 2)
     # number as GB (base 10) gives 183. This is fine.
     assert 182 < shape.ram_gib < 184
@@ -87,6 +98,45 @@ def test_pull_family_m7a(mock_ec2):
     assert shape.ebs_max_iops == 60000
     assert shape.ebs_baseline_throughput_mib_per_s == 1788.14
     assert shape.ebs_max_throughput_mib_per_s == 1788.14
+
+
+@pytest.mark.parametrize(
+    "family,clock_ghz,target_gain,rounded_ipc",
+    [
+        (family, clock_ghz, target_gain, rounded_ipc)
+        for prefix in ("c", "m", "r")
+        for family, clock_ghz, target_gain, rounded_ipc in (
+            (f"{prefix}8g", 2.8, 1.05, 1.80),
+            (f"{prefix}9g", 3.3, 1.20, 1.75),
+        )
+    ],
+)
+def test_graviton_cpu_calibration_and_platform(
+    mock_ec2, family, clock_ghz, target_gain, rounded_ipc
+):
+    response = deepcopy(mock_data["m7a"])
+    instance = response["InstanceTypes"][0]
+    instance["InstanceType"] = f"{family}.12xlarge"
+    instance["ProcessorInfo"]["SupportedArchitectures"] = ["arm64"]
+    instance["ProcessorInfo"]["SustainedClockSpeedInGhz"] = clock_ghz
+    _stub_family(mock_ec2, family, response)
+
+    arch_ipc = round(INSTANCE_TYPES[family]["cpu_ipc_scale"], 2)
+    assert arch_ipc == rounded_ipc
+    shape = pull_family(
+        ec2_client=mock_ec2,
+        family=family,
+        cpu_perf=CPUPerformance(ipc_scale_factor=arch_ipc),
+        lifecycle=INSTANCE_TYPES[family]["lifecycle"],
+    )[0]
+
+    assert shape.platforms == [Platform.arm64]
+    assert shape.lifecycle == Lifecycle.alpha
+    assert shape.cpu_ipc_scale == approx(rounded_ipc * 1.5)
+    modeled_gain = (shape.cpu_ghz * shape.cpu_ipc_scale) / (
+        3.7 * round(GENOA_IPC, 2) * 1.5
+    )
+    assert modeled_gain == approx(target_gain, rel=0.003)
 
 
 def test_guess_iops_per_gib():
