@@ -171,6 +171,7 @@ def _plan(
     write_per_second,
     state_gib,
     extra_args=None,
+    *,
     instance_families=None,
 ):
     plans = planner.plan_certain(
