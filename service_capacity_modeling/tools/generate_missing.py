@@ -37,6 +37,9 @@ def build_command(family: str, params: Dict[str, Any], output_path: Path) -> Lis
     if params.get("lifecycle") is not None:
         cmd.extend(["--lifecycle", params["lifecycle"]])
 
+    if params.get("cpu_freq_from") is not None:
+        cmd.extend(["--cpu-freq-from", params["cpu_freq_from"]])
+
     # Add output path
     cmd.extend(["--output-path", str(output_path)])
 

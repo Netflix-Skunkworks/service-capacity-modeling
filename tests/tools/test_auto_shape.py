@@ -102,7 +102,14 @@ def test_pull_family_m7a(mock_ec2):
 
 @pytest.mark.parametrize(
     "family,clock_ghz,target_gain,rounded_ipc",
-    [("m8g", 2.8, 1.05, 1.80), ("m9g", 3.0, 1.20, 1.92)],
+    [
+        (family, clock_ghz, target_gain, rounded_ipc)
+        for prefix in ("c", "m", "r")
+        for family, clock_ghz, target_gain, rounded_ipc in (
+            (f"{prefix}8g", 2.8, 1.05, 1.80),
+            (f"{prefix}9g", 3.0, 1.20, 1.92),
+        )
+    ],
 )
 def test_graviton_cpu_calibration_and_platform(
     mock_ec2, family, clock_ghz, target_gain, rounded_ipc

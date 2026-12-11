@@ -43,6 +43,8 @@ GRAVITON5_IPC = GRAVITON4_IPC * (1.20 / 1.05) * (2.8 / 3.0)
 #   io_latency_curve: Optional[str]
 #       Key into auto_shape.py's latency_curve_ms table (e.g. "6th-gen-ssd",
 #       "7th-gen-ephemeral", "ssd", "hdd"). None for EBS-only families.
+#   cpu_freq_from: Optional[str]
+#       Set to "nflx" to use cpu_turbo_all_ghz during bulk generation.
 #   cpu_ipc_scale: Optional[float]
 #       Relative IPC vs. the Skylake baseline (SKYLAKE_IPC = 1.0). Usually one
 #       of the named *_IPC constants above. None lets auto_shape.py deduce it
@@ -119,12 +121,28 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_turbo_single_ghz": 4.5,
         "cpu_turbo_all_ghz": 4.0,
     },
+    "c8g": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "cpu_turbo_all_ghz": 2.8,
+        "cpu_freq_from": "nflx",
+        "lifecycle": "alpha",
+    },
     "c8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
         "cpu_ipc_scale": GRANITE_RAPIDS_IPC,
         "cpu_turbo_single_ghz": 3.9,
         "cpu_turbo_all_ghz": 3.9,
+    },
+    "c9g": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON5_IPC,
+        "cpu_turbo_all_ghz": 3.0,
+        "cpu_freq_from": "nflx",
+        "lifecycle": "alpha",
     },
     # "g4ad": {'iops_per_gib': None, 'io_latency_curve': 'ssd', 'cpu_ipc_scale': None},
     # "g4dn": {'iops_per_gib': None, 'io_latency_curve': 'ssd', 'cpu_ipc_scale': None},
@@ -272,6 +290,7 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "io_latency_curve": None,
         "cpu_ipc_scale": GRAVITON4_IPC,
         "cpu_turbo_all_ghz": 2.8,
+        "cpu_freq_from": "nflx",
         "lifecycle": "alpha",
     },
     "m8i": {
@@ -286,6 +305,7 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "io_latency_curve": None,
         "cpu_ipc_scale": GRAVITON5_IPC,
         "cpu_turbo_all_ghz": 3.0,
+        "cpu_freq_from": "nflx",
         "lifecycle": "alpha",
     },
     # m8id = m8i + local NVMe: same Granite Rapids CPU (GRANITE_RAPIDS_IPC, 3.9
@@ -419,12 +439,28 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_turbo_single_ghz": 4.5,
         "cpu_turbo_all_ghz": 4.0,
     },
+    "r8g": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "cpu_turbo_all_ghz": 2.8,
+        "cpu_freq_from": "nflx",
+        "lifecycle": "alpha",
+    },
     "r8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
         "cpu_ipc_scale": GRANITE_RAPIDS_IPC,
         "cpu_turbo_single_ghz": 3.9,
         "cpu_turbo_all_ghz": 3.9,
+    },
+    "r9g": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON5_IPC,
+        "cpu_turbo_all_ghz": 3.0,
+        "cpu_freq_from": "nflx",
+        "lifecycle": "alpha",
     },
     # "t3": {'iops_per_gib': None, 'io_latency_curve': 'ssd', 'cpu_ipc_scale': None},
     # "z1d": {'iops_per_gib': None, 'io_latency_curve': 'ssd', 'cpu_ipc_scale': None}
