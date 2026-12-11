@@ -107,7 +107,7 @@ def test_pull_family_m7a(mock_ec2):
         for prefix in ("c", "m", "r")
         for family, clock_ghz, target_gain, rounded_ipc in (
             (f"{prefix}8g", 2.8, 1.05, 1.80),
-            (f"{prefix}9g", 3.0, 1.20, 1.92),
+            (f"{prefix}9g", 3.3, 1.20, 1.75),
         )
     ],
 )

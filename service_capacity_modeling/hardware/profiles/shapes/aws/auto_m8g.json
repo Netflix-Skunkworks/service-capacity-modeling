@@ -1,0 +1,184 @@
+{
+  "instances": {
+    "m8g.medium": {
+      "name": "m8g.medium",
+      "cpu": 1,
+      "cpu_cores": 1,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 3.81,
+      "net_mbps": 520.0,
+      "ebs_baseline_iops": 2500,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 37.55,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.large": {
+      "name": "m8g.large",
+      "cpu": 2,
+      "cpu_cores": 2,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 7.63,
+      "net_mbps": 937.0,
+      "ebs_baseline_iops": 3600,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 75.1,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.xlarge": {
+      "name": "m8g.xlarge",
+      "cpu": 4,
+      "cpu_cores": 4,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 15.26,
+      "net_mbps": 1875.0,
+      "ebs_baseline_iops": 6000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 149.01,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.2xlarge": {
+      "name": "m8g.2xlarge",
+      "cpu": 8,
+      "cpu_cores": 8,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 30.52,
+      "net_mbps": 3750.0,
+      "ebs_baseline_iops": 12000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 298.02,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.4xlarge": {
+      "name": "m8g.4xlarge",
+      "cpu": 16,
+      "cpu_cores": 16,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 61.04,
+      "net_mbps": 7500.0,
+      "ebs_baseline_iops": 20000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 596.05,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.8xlarge": {
+      "name": "m8g.8xlarge",
+      "cpu": 32,
+      "cpu_cores": 32,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 122.07,
+      "net_mbps": 15000.0,
+      "ebs_baseline_iops": 40000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 1192.09,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.12xlarge": {
+      "name": "m8g.12xlarge",
+      "cpu": 48,
+      "cpu_cores": 48,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 183.11,
+      "net_mbps": 22500.0,
+      "ebs_baseline_iops": 60000,
+      "ebs_max_iops": 60000,
+      "ebs_baseline_throughput_mib_per_s": 1788.14,
+      "ebs_max_throughput_mib_per_s": 1788.14,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.16xlarge": {
+      "name": "m8g.16xlarge",
+      "cpu": 64,
+      "cpu_cores": 64,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 244.14,
+      "net_mbps": 30000.0,
+      "ebs_baseline_iops": 80000,
+      "ebs_max_iops": 80000,
+      "ebs_baseline_throughput_mib_per_s": 2384.19,
+      "ebs_max_throughput_mib_per_s": 2384.19,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.24xlarge": {
+      "name": "m8g.24xlarge",
+      "cpu": 96,
+      "cpu_cores": 96,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 366.21,
+      "net_mbps": 40000.0,
+      "ebs_baseline_iops": 120000,
+      "ebs_max_iops": 120000,
+      "ebs_baseline_throughput_mib_per_s": 3576.28,
+      "ebs_max_throughput_mib_per_s": 3576.28,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "m8g.48xlarge": {
+      "name": "m8g.48xlarge",
+      "cpu": 192,
+      "cpu_cores": 192,
+      "cpu_ghz": 2.7,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 732.42,
+      "net_mbps": 50000.0,
+      "ebs_baseline_iops": 240000,
+      "ebs_max_iops": 240000,
+      "ebs_baseline_throughput_mib_per_s": 4768.37,
+      "ebs_max_throughput_mib_per_s": 4768.37,
+      "drive": null,
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    }
+  }
+}
