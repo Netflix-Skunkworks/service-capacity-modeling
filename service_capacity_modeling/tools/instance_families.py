@@ -23,6 +23,8 @@ GRANITE_RAPIDS_IPC = SAPPHIRE_RAPIDS_IPC * 1.10
 ROME_IPC = 1.03
 MILAN_IPC = SKYLAKE_IPC * 1.15
 GENOA_IPC = MILAN_IPC * 1.13
+# AWS's 4.5/3.7 GHz *8a/*7a ratio matches the ~21% clock gain observed in
+# matched multithreaded benchmarks; generated shapes use the AWS clocks.
 TURIN_IPC = 1.325  # GENOA_IPC * ~1.02 — frequency-driven gains, minimal IPC uplift
 
 # Schema for each entry in INSTANCE_TYPES, keyed by AWS instance family

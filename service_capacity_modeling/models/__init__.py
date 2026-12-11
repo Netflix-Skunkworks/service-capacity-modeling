@@ -151,6 +151,7 @@ class CostAwareModel:
         )
 
     @classmethod
+    # pylint: disable-next=too-many-positional-arguments
     def node_service_costs(  # pylint: disable=unused-argument
         cls,
         service_type: str,

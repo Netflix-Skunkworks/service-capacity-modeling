@@ -165,7 +165,15 @@ WORKLOADS = (
 )
 
 
-def _plan(model, read_per_second, write_per_second, state_gib, extra_args=None):
+def _plan(
+    model,
+    read_per_second,
+    write_per_second,
+    state_gib,
+    extra_args=None,
+    *,
+    instance_families=None,
+):
     plans = planner.plan_certain(
         model_name=model,
         region="us-east-1",
@@ -179,6 +187,7 @@ def _plan(model, read_per_second, write_per_second, state_gib, extra_args=None):
         ),
         num_results=1,
         extra_model_arguments=extra_args or {},
+        instance_families=instance_families,
     )
     assert plans, f"no plan for {model}"
     return plans[0].candidate_clusters
@@ -228,22 +237,27 @@ def test_production_shapes_land_near_their_key_value_counterparts():
                 "graphkv.avg-traversal-depth": workload["traversal_depth"],
             },
         )
+        graph_clusters = {
+            cluster.cluster_type: cluster for cluster in graph_candidate.regional
+        }
+        assert "dgwgraphkv" in graph_clusters
+        assert "dgwkv" in graph_clusters
+        # Compare backend sizing on the same family. A new CPU calibration can
+        # change the cheapest standalone KV family without changing amplification.
+        kv_family = graph_clusters["dgwkv"].instance.name.split(".", 1)[0]
         kv_candidate = _plan(
             "org.netflix.key-value",
             workload["kv_read_per_second"],
             workload["kv_write_per_second"],
             workload["state_gib"],
+            instance_families=(kv_family,),
         )
 
         # The GraphKV plan carries its own app tier on top of everything the KV
         # plan has, so compare the shared clusters and allow that one extra tier.
-        graph_clusters = {
-            cluster.cluster_type: cluster for cluster in graph_candidate.regional
-        }
         kv_clusters = {
             cluster.cluster_type: cluster for cluster in kv_candidate.regional
         }
-        assert "dgwgraphkv" in graph_clusters
         for cluster_type, kv_cluster in kv_clusters.items():
             assert cluster_type in graph_clusters, (
                 f"{workload['shape']} is missing the {cluster_type} tier that the "
@@ -255,17 +269,16 @@ def test_production_shapes_land_near_their_key_value_counterparts():
                 f"KeyValue shard behind it"
             )
 
-        # Compare only the GraphKV and KV tiers here. Valkey has its own capacity
-        # model and cost; this guard remains focused on GraphKV amplification.
-        valkey_cost = sum(
+        # Compare cluster costs on the matched family. Total plan costs include
+        # traffic charges that change with the selected family and service.
+        graph_cluster_cost = sum(
             cluster.annual_cost
             for cluster in graph_candidate.regional
-            if cluster.cluster_type == "valkey"
+            if cluster.cluster_type != "valkey"
         )
-        cost_ratio = (float(graph_candidate.total_annual_cost) - valkey_cost) / float(
-            kv_candidate.total_annual_cost
-        )
-        assert 1.0 < cost_ratio < 1.5, (
+        kv_cluster_cost = sum(cluster.annual_cost for cluster in kv_candidate.regional)
+        cost_ratio = graph_cluster_cost / kv_cluster_cost
+        assert 1.0 < cost_ratio < 2.0, (
             f"{workload['shape']} costs {cost_ratio:.2f}x the KeyValue shard behind it"
         )
 
