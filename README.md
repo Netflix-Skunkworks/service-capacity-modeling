@@ -271,22 +271,19 @@ default:
 
 ### Adding a new instance family
 
-1. **Register the family** in
-   `service_capacity_modeling/tools/instance_families.py`, adding an entry to
-   `INSTANCE_TYPES` keyed by family name (e.g. `"m8a"`). Always set `lifecycle`
-   to `"alpha"` if the parameters above are still
-   provisional (see [Lifecycle states](#lifecycle-states)). Once it's benchmarked,
-   promote the lifecycle to `"beta"` to make it available by default.
-2. **Generate the shape JSON** by running:
-   ```
-   python -m service_capacity_modeling/tools/generate_missing --execute
-   ```
-   This requires live AWS credentials. This queries AWS and writes `auto_<family>.json`.
-   A single family can also be regenerated directly via `auto_shape.py` with explicit flags.
-3. **Commit and push** to the main branch.
-4. **Pricing** is fetched separately via `fetch_pricing.py` (AWS Pricing API)
-   and written under `hardware/profiles/pricing/aws/`, matched to shapes by
-   filename prefix.
+Read [Add an AWS instance family](docs/adding-aws-instance-families.md) before
+you change the shape data. The guide explains the required CPU data, the EBS
+and local storage paths, the fio test, shape generation, and validation.
+
+The short process is:
+
+1. Add the family to `INSTANCE_TYPES` in
+   `service_capacity_modeling/tools/instance_families.py`.
+2. Use the `alpha` lifecycle while the family data is provisional.
+3. Generate the missing shape file (see doc)
+4. Inspect and stage the generated `auto_<family>.json` file.
+5. Update pricing separately when the pricing files need a refresh.
+6. Run the focused tests and repository checks from the guide.
 
 ### Validation tools
 
