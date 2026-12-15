@@ -411,9 +411,25 @@ def test_es_data_node_regret_ignores_size(instance_name):
         for name in ("r6id.8xlarge", instance_name)
     )
 
+    regret_params = CapacityRegretParameters()
     regrets = NflxElasticsearchDataCapacityModel.regret(
-        CapacityRegretParameters(), optimal, proposed
+        regret_params, optimal, proposed
     )
 
-    # The uncertain planner weighs only spend, disk and memory
-    assert set(regrets) == {"spend", "disk", "mem"}
+    cost_delta = float(
+        proposed.candidate_clusters.total_annual_cost
+        - optimal.candidate_clusters.total_annual_cost
+    )
+    spend_weight = (
+        regret_params.spend.over_provision_cost
+        if cost_delta >= 0
+        else regret_params.spend.under_provision_cost
+    )
+    # These plans meet the same disk and memory requirements; only spend differs.
+    assert regrets == pytest.approx(
+        {
+            "spend": (abs(cost_delta) * spend_weight) ** regret_params.spend.exponent,
+            "disk": 0.0,
+            "mem": 0.0,
+        }
+    )
