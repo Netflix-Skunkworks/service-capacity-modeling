@@ -211,12 +211,12 @@ def _rank_penalties(
     large_instance_regret: float,
     min_instance_change_savings: float,
 ) -> Dict[str, float]:
-    """Fractions of a data-node plan's cost added to its rank, as in Cassandra.
+    """Fractional cost penalties applied multiplicatively to a plan's rank.
 
     Big nodes are slow to recover and, with the heap capped at 32 GiB, add
     little heap per dollar, so sizes above 8xlarge rank as if they cost more.
     Changing a current cluster's instance type is a migration, so another type
-    has to be min_instance_change_savings cheaper, before any size penalty.
+    has to be min_instance_change_savings cheaper after adjusting for node size.
     """
     penalties: Dict[str, float] = {}
     instance_size = float(normalized_aws_size(instance.name))
@@ -569,11 +569,12 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             regional=[],
         )
 
-        # The planner keeps the lowest rank
+        # Apply the switching threshold to the size-adjusted cost.
         return CapacityPlan(
             requirements=Requirements(zonal=[data_requirement] * zones_in_region),
             candidate_clusters=clusters,
-            rank=float(clusters.total_annual_cost) * (1 + sum(penalties.values())),
+            rank=float(clusters.total_annual_cost)
+            * math.prod(1 + penalty for penalty in penalties.values()),
         )
 
 

@@ -16,6 +16,7 @@ from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
+from service_capacity_modeling.interface import RegionContext
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchArguments,
 )
@@ -592,8 +593,8 @@ def test_es_current_cluster_ignores_request_rate_estimates():
         ("r6id.8xlarge", 1),
         # Another type has to be 10% cheaper to replace the current one
         ("r5d.8xlarge", 1 + 1 / 9),
-        # The size penalty adds on top
-        ("r6id.24xlarge", 1 + 0.4 + 1 / 9),
+        # The switching threshold applies to the size-adjusted cost
+        ("r6id.24xlarge", (1 + 0.4) / 0.9),
     ],
 )
 def test_es_current_cluster_rank_prefers_current_type_and_smaller_nodes(
@@ -609,3 +610,25 @@ def test_es_current_cluster_rank_prefers_current_type_and_smaller_nodes(
     assert plans[0].rank == pytest.approx(
         plans[0].candidate_clusters.total_annual_cost * expected_rank_per_cost
     )
+
+
+@pytest.mark.parametrize("savings,should_migrate", [(0.09, False), (0.11, True)])
+def test_es_large_nodes_preserve_instance_change_savings(savings, should_migrate):
+    hardware = planner.hardware_shapes.region("us-east-1")
+    current = hardware.instances["r6id.24xlarge"]
+    alternative = hardware.instances["m6id.24xlarge"].model_copy(
+        update={"annual_cost": current.annual_cost * (1 - savings)}
+    )
+    desires = _current_es_desires(current.name, 4, 10, 300)
+    current_plan, alternative_plan = (
+        NflxElasticsearchDataCapacityModel.capacity_plan(
+            instance=instance,
+            drive=hardware.drives["gp3"],
+            context=RegionContext(zones_in_region=hardware.zones_in_region),
+            desires=desires,
+            extra_model_arguments={"required_cluster_size": 4},
+        )
+        for instance in (current, alternative)
+    )
+
+    assert (alternative_plan.rank < current_plan.rank) == should_migrate
