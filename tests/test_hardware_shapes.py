@@ -8,6 +8,8 @@ import pytest
 
 from service_capacity_modeling.hardware import Instance
 from service_capacity_modeling.hardware import shapes
+from service_capacity_modeling.interface import Lifecycle
+from service_capacity_modeling.interface import Platform
 
 # Families where AWS deliberately ships smaller sizes with extra RAM/vCPU
 # (e.g. p5.4xlarge = 16 GiB/vCPU vs p5.48xlarge = 10.67). These fail the
@@ -20,6 +22,27 @@ def test_r6id() -> None:
     r6id_24xl = shapes.region("us-east-1").instances["r6id.24xlarge"]
     assert r6id_24xl is not None
     assert r6id_24xl.cpu == 96
+
+
+@pytest.mark.parametrize("prefix", ("c", "m", "r"))
+def test_graviton4_local_ssd_shapes(prefix: str) -> None:
+    region = shapes.region("us-east-1")
+    base = region.instances[f"{prefix}8g.8xlarge"]
+    instance = region.instances[f"{prefix}8gd.8xlarge"]
+
+    assert (instance.cpu, instance.cpu_ghz, instance.cpu_ipc_scale) == (
+        base.cpu,
+        base.cpu_ghz,
+        base.cpu_ipc_scale,
+    )
+    assert instance.platforms == [Platform.arm64]
+    assert instance.lifecycle == Lifecycle.alpha
+    assert instance.drive is not None
+    assert instance.drive.size_gib == 1770  # AWS's 1,900 GB local NVMe drive
+    assert instance.drive.single_tenant
+    assert instance.drive.read_io_per_s == pytest.approx(536666, rel=0.01)
+    assert instance.drive.write_io_per_s == pytest.approx(268334, rel=0.01)
+    assert instance.drive.read_io_latency_ms.mid == pytest.approx(0.0671)
 
 
 def get_instance_families() -> Dict[str, List[Tuple[str, str]]]:
