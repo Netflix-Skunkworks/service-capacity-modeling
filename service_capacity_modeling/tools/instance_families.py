@@ -125,6 +125,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
+    "c8gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "8th-gen-graviton-ssd",
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
     "c8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
@@ -285,6 +291,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
+    "m8gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "8th-gen-graviton-ssd",
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
     "m8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
@@ -432,6 +444,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
     "r8g": {
         "iops_per_gib": None,
         "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
+    "r8gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "8th-gen-graviton-ssd",
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
