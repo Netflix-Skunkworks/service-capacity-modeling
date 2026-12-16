@@ -25,14 +25,14 @@ from service_capacity_modeling.interface import normalized_aws_size
 
 # Default latency curves from FIO testing per generation
 latency_curve_ms: Dict[str, FixedInterval] = {
-    # Median of 30 Graviton4 local NVMe hosts: 10 each on c8gd, m8gd, r8gd.
+    # Rounded fio medians from ten full-drive hosts per 8gd family.
     "8th-gen-graviton-ssd": FixedInterval(
-        low=0.0653,
-        mid=0.0671,
-        high=0.0783,
+        low=0.065,
+        mid=0.067,
+        high=0.078,
         confidence=0.9,
-        minimum_value=0.0176,
-        maximum_value=0.2951,
+        minimum_value=0.018,
+        maximum_value=0.3,
     ),
     "8th-gen-ssd": FixedInterval(
         low=0.07,
@@ -107,11 +107,10 @@ aws_iops_per_gib: Dict[str, Tuple[float, float]] = {
     "6id": (303.5, 151.8),
     "6idn": (303.5, 151.8),
     "7gd": (303.5, 151.8),
-    # 3,219,996 read / 1,610,004 write IOPS across 11,400 GB (48xlarge).
-    # Same published limit for M8gd and R8gd:
+    # M8gd and R8gd share AWS's published local SSD limits.
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_instance-store
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/mo.html#mo_instance-store
-    "8gd": (303.3, 151.6),
+    "8gd": (303.0, 152.0),
     "8id": (303.5, 151.8),
     # Compute has smaller IOPs
     "c5ad": (232.6, 101.5),
@@ -120,7 +119,7 @@ aws_iops_per_gib: Dict[str, Tuple[float, float]] = {
     "c6id": (303.5, 151.8),
     "c7gd": (303.5, 151.8),
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html#co_instance-store
-    "c8gd": (303.3, 151.6),
+    "c8gd": (303.0, 152.0),
     # Storage has more
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/so.html#so_instance-store
     "i3": (233.1, 79.1),

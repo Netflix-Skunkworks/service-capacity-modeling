@@ -15,16 +15,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 55,
-        "read_io_per_s": 16682,
-        "write_io_per_s": 8338,
+        "read_io_per_s": 16665,
+        "write_io_per_s": 8360,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -47,16 +47,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 110,
-        "read_io_per_s": 33363,
-        "write_io_per_s": 16676,
+        "read_io_per_s": 33330,
+        "write_io_per_s": 16720,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -79,16 +79,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 221,
-        "read_io_per_s": 67029,
-        "write_io_per_s": 33504,
+        "read_io_per_s": 66963,
+        "write_io_per_s": 33592,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -111,16 +111,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 441,
-        "read_io_per_s": 133755,
-        "write_io_per_s": 66856,
+        "read_io_per_s": 133623,
+        "write_io_per_s": 67032,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -143,16 +143,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 885,
-        "read_io_per_s": 268420,
-        "write_io_per_s": 134166,
+        "read_io_per_s": 268155,
+        "write_io_per_s": 134520,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -175,16 +175,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 1770,
-        "read_io_per_s": 536841,
-        "write_io_per_s": 268332,
+        "read_io_per_s": 536310,
+        "write_io_per_s": 269040,
         "single_tenant": true,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -207,16 +207,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 2654,
-        "read_io_per_s": 804958,
-        "write_io_per_s": 402346,
+        "read_io_per_s": 804162,
+        "write_io_per_s": 403408,
         "single_tenant": false,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -239,16 +239,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 3539,
-        "read_io_per_s": 1073379,
-        "write_io_per_s": 536512,
+        "read_io_per_s": 1072317,
+        "write_io_per_s": 537928,
         "single_tenant": true,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -271,16 +271,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 5309,
-        "read_io_per_s": 1610220,
-        "write_io_per_s": 804844,
+        "read_io_per_s": 1608627,
+        "write_io_per_s": 806968,
         "single_tenant": true,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
@@ -303,16 +303,16 @@
       "drive": {
         "name": "ephem",
         "size_gib": 10617,
-        "read_io_per_s": 3220136,
-        "write_io_per_s": 1609537,
+        "read_io_per_s": 3216951,
+        "write_io_per_s": 1613784,
         "single_tenant": true,
         "read_io_latency_ms": {
-          "low": 0.0653,
-          "mid": 0.0671,
-          "high": 0.0783,
+          "low": 0.065,
+          "mid": 0.067,
+          "high": 0.078,
           "confidence": 0.9,
-          "minimum_value": 0.0176,
-          "maximum_value": 0.2951
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
         }
       },
       "lifecycle": "alpha",
