@@ -27,9 +27,11 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
+from service_capacity_modeling.capacity_planner import PlannerArguments
 from service_capacity_modeling.capacity_planner import planner
 from service_capacity_modeling.interface import (
     AccessConsistency,
+    AlternativeInstanceOptions,
     Buffer,
     BufferComponent,
     BufferIntent,
@@ -350,6 +352,11 @@ def _format_cluster(cluster: ClusterCapacity, deployment: str) -> dict[str, Any]
             dict(sorted(cluster.cluster_params.items()))
         )
 
+    if cluster.alternative_instances:
+        info["alternative_instances"] = [
+            alt.name for alt in cluster.alternative_instances
+        ]
+
     return cast(dict[str, Any], _round_cost_leaves(info))
 
 
@@ -410,6 +417,9 @@ def capture_costs(
             desires=desires,
             num_results=1,
             extra_model_arguments=extra_args or {},
+            planner_arguments=PlannerArguments(
+                alternative_instances=AlternativeInstanceOptions()
+            ),
         )
 
         if not cap_plans:

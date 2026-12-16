@@ -1717,9 +1717,11 @@ def _estimate_cassandra_cluster_zonal(  # pylint: disable=too-many-positional-ar
         drive,
         cluster,
         required_cluster_size,
-        {"ebs_io_calibration": reported_io_calibration}
-        if reported_io_calibration
-        else None,
+        (
+            {"ebs_io_calibration": reported_io_calibration}
+            if reported_io_calibration
+            else None
+        ),
     )
     if size_excuse is not None:
         deployed_iops_floor = reported_io_calibration.get(
@@ -2682,6 +2684,13 @@ class NflxCassandraCapacityModel(CapacityModel, CostAwareModel):
                 regrets[name] = penalties[name] * compute_cost
 
         return regrets
+
+    @staticmethod
+    def same_cluster_topology_args(
+        cluster: ClusterCapacity,
+    ) -> Optional[Dict[str, Any]]:
+        """Pin the per-zone node count when evaluating alternative instances."""
+        return {"required_cluster_size": cluster.count}
 
     @staticmethod
     def description() -> str:
