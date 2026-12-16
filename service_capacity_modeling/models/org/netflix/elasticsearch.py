@@ -332,17 +332,22 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
             busy_ncu_per_zone = 0.0
             disk_used_gib_per_zone = 0.0
             for zone in current_zones:
+                zone_count = zone.cluster_instance_count.mid
                 # The schema defaults both to 0, which must not read as idle
-                if zone.cpu_utilization.mid <= 0 or zone.disk_utilization_gib.mid <= 0:
+                if (
+                    zone.cpu_utilization.mid <= 0
+                    or zone.disk_utilization_gib.mid <= 0
+                    or zone_count <= 0
+                ):
                     raise ValueError(
                         "Every data zone in current_clusters needs a measured "
-                        "cpu_utilization and disk_utilization_gib. "
+                        "cpu_utilization and disk_utilization_gib, and a positive "
+                        "cluster_instance_count. "
                         "Omit current_clusters to size from the data size."
                     )
                 zone_instance = zone.cluster_instance or shapes.instance(
                     zone.cluster_instance_name
                 )
-                zone_count = zone.cluster_instance_count.mid
                 busy_ncu_per_zone = max(
                     busy_ncu_per_zone,
                     zone.cpu_utilization.mid

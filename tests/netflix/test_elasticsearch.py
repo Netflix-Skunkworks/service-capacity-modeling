@@ -501,6 +501,17 @@ def test_es_current_cluster_requires_measured_cpu_and_disk(
         )
 
 
+@pytest.mark.parametrize("count", [0, -1])
+def test_es_current_cluster_requires_positive_node_count(count):
+    with pytest.raises(ValueError, match="positive cluster_instance_count"):
+        planner.plan_certain(
+            model_name="org.netflix.elasticsearch.node",
+            region="us-east-1",
+            desires=_current_es_desires("i4i.4xlarge", count, 45, 1000),
+            instance_families=["i4i.4xlarge"],
+        )
+
+
 @pytest.mark.parametrize(
     "extra_model_arguments",
     [
