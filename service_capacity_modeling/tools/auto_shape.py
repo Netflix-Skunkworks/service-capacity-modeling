@@ -25,6 +25,23 @@ from service_capacity_modeling.interface import normalized_aws_size
 
 # Default latency curves from FIO testing per generation
 latency_curve_ms: Dict[str, FixedInterval] = {
+    # Median fio results from ten i8g hosts with one full-size SSD each.
+    "8th-gen-i8g-ssd": FixedInterval(
+        low=0.064,
+        mid=0.067,
+        high=0.079,
+        confidence=0.9,
+        minimum_value=0.016,
+        maximum_value=0.5,
+    ),
+    "8th-gen-i8ge-ssd": FixedInterval(
+        low=0.070,
+        mid=0.076,
+        high=0.084,
+        confidence=0.9,
+        minimum_value=0.018,
+        maximum_value=0.3,
+    ),
     # Rounded fio medians from ten full-drive hosts per 8gd family.
     "8th-gen-graviton-ssd": FixedInterval(
         low=0.065,
@@ -33,6 +50,14 @@ latency_curve_ms: Dict[str, FixedInterval] = {
         confidence=0.9,
         minimum_value=0.018,
         maximum_value=0.3,
+    ),
+    "9th-gen-graviton-ssd": FixedInterval(
+        low=0.057,
+        mid=0.080,
+        high=0.081,
+        confidence=0.9,
+        minimum_value=0.012,
+        maximum_value=0.13,
     ),
     "8th-gen-ssd": FixedInterval(
         low=0.07,
@@ -111,6 +136,7 @@ aws_iops_per_gib: Dict[str, Tuple[float, float]] = {
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_instance-store
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/mo.html#mo_instance-store
     "8gd": (303.0, 152.0),
+    "9gd": (394.3, 197.1),
     "8id": (303.5, 151.8),
     # Compute has smaller IOPs
     "c5ad": (232.6, 101.5),
@@ -120,6 +146,7 @@ aws_iops_per_gib: Dict[str, Tuple[float, float]] = {
     "c7gd": (303.5, 151.8),
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html#co_instance-store
     "c8gd": (303.0, 152.0),
+    "c9gd": (394.3, 197.1),
     # Storage has more
     # https://docs.aws.amazon.com/ec2/latest/instancetypes/so.html#so_instance-store
     "i3": (233.1, 79.1),
@@ -129,6 +156,7 @@ aws_iops_per_gib: Dict[str, Tuple[float, float]] = {
     "i7i": (171.8, 94.5),
     "i7ie": (46.5, 37.2),
     "i8g": (171.8, 94.5),
+    "i8ge": (46.5, 37.2),
 }
 
 

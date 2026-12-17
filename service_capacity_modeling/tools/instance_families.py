@@ -131,6 +131,18 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
+    "c8gb": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
+    "c8gn": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
     "c8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
@@ -141,6 +153,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
     "c9g": {
         "iops_per_gib": None,
         "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON5_IPC,
+        "lifecycle": "alpha",
+    },
+    "c9gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "9th-gen-graviton-ssd",
         "cpu_ipc_scale": GRAVITON5_IPC,
         "lifecycle": "alpha",
     },
@@ -180,6 +198,18 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": EMERALD_RAPIDS_IPC,
         "cpu_turbo_single_ghz": 4.0,
         "cpu_turbo_all_ghz": 3.2,
+    },
+    "i8g": {
+        "iops_per_gib": None,
+        "io_latency_curve": "8th-gen-i8g-ssd",
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
+    "i8ge": {
+        "iops_per_gib": None,
+        "io_latency_curve": "8th-gen-i8ge-ssd",
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
     },
     "i3en": {
         "iops_per_gib": None,
@@ -297,6 +327,18 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
+    "m8gb": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
+    "m8gn": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
     "m8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
@@ -307,6 +349,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
     "m9g": {
         "iops_per_gib": None,
         "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON5_IPC,
+        "lifecycle": "alpha",
+    },
+    "m9gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "9th-gen-graviton-ssd",
         "cpu_ipc_scale": GRAVITON5_IPC,
         "lifecycle": "alpha",
     },
@@ -453,6 +501,18 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
         "cpu_ipc_scale": GRAVITON4_IPC,
         "lifecycle": "alpha",
     },
+    "r8gb": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
+    "r8gn": {
+        "iops_per_gib": None,
+        "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON4_IPC,
+        "lifecycle": "alpha",
+    },
     "r8i": {
         "iops_per_gib": None,
         "io_latency_curve": None,
@@ -463,6 +523,12 @@ INSTANCE_TYPES: Dict[str, Dict[str, Any]] = {
     "r9g": {
         "iops_per_gib": None,
         "io_latency_curve": None,
+        "cpu_ipc_scale": GRAVITON5_IPC,
+        "lifecycle": "alpha",
+    },
+    "r9gd": {
+        "iops_per_gib": None,
+        "io_latency_curve": "9th-gen-graviton-ssd",
         "cpu_ipc_scale": GRAVITON5_IPC,
         "lifecycle": "alpha",
     },

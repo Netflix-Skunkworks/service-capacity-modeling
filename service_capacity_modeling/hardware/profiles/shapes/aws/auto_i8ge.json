@@ -1,0 +1,292 @@
+{
+  "instances": {
+    "i8ge.large": {
+      "name": "i8ge.large",
+      "cpu": 2,
+      "cpu_cores": 2,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 15.26,
+      "net_mbps": 2100.0,
+      "ebs_baseline_iops": 2500,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 74.51,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 1164,
+        "read_io_per_s": 54126,
+        "write_io_per_s": 43301,
+        "single_tenant": false,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.xlarge": {
+      "name": "i8ge.xlarge",
+      "cpu": 4,
+      "cpu_cores": 4,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 30.52,
+      "net_mbps": 4200.0,
+      "ebs_baseline_iops": 5000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 149.01,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 2328,
+        "read_io_per_s": 108252,
+        "write_io_per_s": 86602,
+        "single_tenant": false,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.2xlarge": {
+      "name": "i8ge.2xlarge",
+      "cpu": 8,
+      "cpu_cores": 8,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 61.04,
+      "net_mbps": 8400.0,
+      "ebs_baseline_iops": 10000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 298.02,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 4657,
+        "read_io_per_s": 216550,
+        "write_io_per_s": 173240,
+        "single_tenant": false,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.3xlarge": {
+      "name": "i8ge.3xlarge",
+      "cpu": 12,
+      "cpu_cores": 12,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 91.55,
+      "net_mbps": 12500.0,
+      "ebs_baseline_iops": 15000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 447.03,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 6985,
+        "read_io_per_s": 324802,
+        "write_io_per_s": 259842,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.6xlarge": {
+      "name": "i8ge.6xlarge",
+      "cpu": 24,
+      "cpu_cores": 24,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 183.11,
+      "net_mbps": 37500.0,
+      "ebs_baseline_iops": 30000,
+      "ebs_max_iops": 40000,
+      "ebs_baseline_throughput_mib_per_s": 894.07,
+      "ebs_max_throughput_mib_per_s": 1192.09,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 13970,
+        "read_io_per_s": 649605,
+        "write_io_per_s": 519684,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.12xlarge": {
+      "name": "i8ge.12xlarge",
+      "cpu": 48,
+      "cpu_cores": 48,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 366.21,
+      "net_mbps": 75000.0,
+      "ebs_baseline_iops": 60000,
+      "ebs_max_iops": 60000,
+      "ebs_baseline_throughput_mib_per_s": 1788.14,
+      "ebs_max_throughput_mib_per_s": 1788.14,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 27940,
+        "read_io_per_s": 1299210,
+        "write_io_per_s": 1039368,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.18xlarge": {
+      "name": "i8ge.18xlarge",
+      "cpu": 72,
+      "cpu_cores": 72,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 549.32,
+      "net_mbps": 112500.0,
+      "ebs_baseline_iops": 90000,
+      "ebs_max_iops": 90000,
+      "ebs_baseline_throughput_mib_per_s": 2682.21,
+      "ebs_max_throughput_mib_per_s": 2682.21,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 41910,
+        "read_io_per_s": 1948815,
+        "write_io_per_s": 1559052,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.24xlarge": {
+      "name": "i8ge.24xlarge",
+      "cpu": 96,
+      "cpu_cores": 96,
+      "cpu_ghz": 2.8,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 732.42,
+      "net_mbps": 150000.0,
+      "ebs_baseline_iops": 120000,
+      "ebs_max_iops": 120000,
+      "ebs_baseline_throughput_mib_per_s": 3576.28,
+      "ebs_max_throughput_mib_per_s": 3576.28,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 55879,
+        "read_io_per_s": 2598374,
+        "write_io_per_s": 2078699,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    },
+    "i8ge.48xlarge": {
+      "name": "i8ge.48xlarge",
+      "cpu": 192,
+      "cpu_cores": 192,
+      "cpu_ghz": 2.7,
+      "cpu_ipc_scale": 2.7,
+      "ram_gib": 1464.84,
+      "net_mbps": 600000.0,
+      "ebs_baseline_iops": 240000,
+      "ebs_max_iops": 240000,
+      "ebs_baseline_throughput_mib_per_s": 7152.56,
+      "ebs_max_throughput_mib_per_s": 7152.56,
+      "drive": {
+        "name": "ephem",
+        "size_gib": 111759,
+        "read_io_per_s": 5196794,
+        "write_io_per_s": 4157435,
+        "single_tenant": true,
+        "read_io_latency_ms": {
+          "low": 0.07,
+          "mid": 0.076,
+          "high": 0.084,
+          "confidence": 0.9,
+          "minimum_value": 0.018,
+          "maximum_value": 0.3
+        }
+      },
+      "lifecycle": "alpha",
+      "platforms": [
+        "arm64"
+      ]
+    }
+  }
+}
