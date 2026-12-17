@@ -24,7 +24,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -56,7 +56,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -88,7 +88,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -120,7 +120,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -152,7 +152,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -184,7 +184,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -216,7 +216,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -248,7 +248,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",
@@ -280,7 +280,7 @@
           "high": 0.084,
           "confidence": 0.9,
           "minimum_value": 0.018,
-          "maximum_value": 0.3
+          "maximum_value": 0.5
         }
       },
       "lifecycle": "alpha",

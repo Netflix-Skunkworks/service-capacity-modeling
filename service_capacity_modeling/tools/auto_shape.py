@@ -40,7 +40,7 @@ latency_curve_ms: Dict[str, FixedInterval] = {
         high=0.084,
         confidence=0.9,
         minimum_value=0.018,
-        maximum_value=0.3,
+        maximum_value=0.5,
     ),
     # Rounded fio medians from ten full-drive hosts per 8gd family.
     "8th-gen-graviton-ssd": FixedInterval(
