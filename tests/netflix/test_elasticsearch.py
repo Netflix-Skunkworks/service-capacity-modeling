@@ -464,9 +464,9 @@ def _current_es_desires(instance_name, count, cpu_percent, disk_gib_per_node):
 @pytest.mark.parametrize(
     "instance_name,cpu_percent,disk_gib_per_node,limit,expected_count",
     [
-        # 10 nodes at 45% busy fit 15 at the 30% cap, with no extra reserve
+        # 10 nodes at 45% busy fit 12 at the 40% cap, with no extra reserve
         # on top of the measured CPU
-        ("i4i.4xlarge", 45, 1000, "cpu", 15),
+        ("i4i.4xlarge", 45, 1000, "cpu", 12),
         # 20,000 GiB used fills 70% of 7 nodes' 4657 GiB drives
         ("i3en.2xlarge", 8, 2000, "disk_capacity", 7),
     ],
@@ -550,7 +550,7 @@ def test_es_current_cluster_reads_untagged_zones_and_skips_other_roles():
         instance_families=["i4i.4xlarge"],
     )
 
-    assert {zone.count for zone in plans[0].candidate_clusters.zonal} == {15}
+    assert {zone.count for zone in plans[0].candidate_clusters.zonal} == {12}
 
 
 def test_es_current_cluster_ignores_request_rate_estimates():
@@ -572,4 +572,4 @@ def test_es_current_cluster_ignores_request_rate_estimates():
 
     # Only the measured CPU and disk size it
     zone = plans[0].candidate_clusters.zonal[0]
-    assert zone.count == zone.cluster_params["required_nodes_by_type"]["cpu"] == 15
+    assert zone.count == zone.cluster_params["required_nodes_by_type"]["cpu"] == 12

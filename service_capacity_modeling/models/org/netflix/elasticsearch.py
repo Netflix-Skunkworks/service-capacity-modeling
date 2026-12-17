@@ -226,13 +226,13 @@ class NflxElasticsearchArguments(BaseModel):
         "vertical scaling)",
     )
     max_cpu_utilization: float = Field(
-        default=0.30,
+        default=0.40,
         gt=0,
         le=1,
         description="When sizing from current_clusters, the highest busy CPU "
         "fraction the recommended data nodes may run at. It applies to each data "
-        "zone's cpu_utilization.mid, which should be the peak hourly cluster "
-        "average busy CPU, in percent",
+        "zone's cpu_utilization.mid, which should be the p99 over the past week "
+        "of the hourly cluster-average busy CPU, in percent",
     )
     max_disk_utilization: float = Field(
         default=0.70,
@@ -241,7 +241,7 @@ class NflxElasticsearchArguments(BaseModel):
         description="When sizing from current_clusters, the highest fraction "
         "of each recommended data node's disk that measured usage may fill. It "
         "applies to each data zone's disk_utilization_gib.mid, which should be "
-        "the peak disk used per node",
+        "the peak disk used per node over the past week",
     )
 
 
