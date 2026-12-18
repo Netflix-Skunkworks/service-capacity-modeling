@@ -13,12 +13,15 @@ from service_capacity_modeling.interface import certain_int
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
+from service_capacity_modeling.models.common import normalize_cores_float
+from service_capacity_modeling.models.common import sqrt_staffed_cores
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchArguments,
 )
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchDataCapacityModel,
 )
+from service_capacity_modeling.models.placement import ceil_ignoring_float_error
 from tests.util import assert_similar_compute
 
 # Property test configuration for ElasticSearch model.
@@ -74,14 +77,14 @@ def test_es_increasing_qps_simple():
         assert cpu[0] <= cpu[-1], f"cpu for {cluster_type} going down as QPS went up?"
 
         cost = [r[3] for r in zonal_by_increasing_qps]
-        assert cost[0] <= cost[-1], (
-            f"cost for {cluster_type} going down as QPS went up?"
-        )
+        assert (
+            cost[0] <= cost[-1]
+        ), f"cost for {cluster_type} going down as QPS went up?"
 
         disk = [r[4] for r in zonal_by_increasing_qps]
-        assert disk[0] <= disk[-1], (
-            f"disk for {cluster_type} going down as QPS went up?"
-        )
+        assert (
+            disk[0] <= disk[-1]
+        ), f"disk for {cluster_type} going down as QPS went up?"
 
 
 def test_es_data_nodes():
@@ -149,14 +152,14 @@ def test_es_simple_mean_percentiles():
     )
 
     assert len(cap_plan.mean) > 0, "mean is empty"
-    assert all(mean_plan for mean_plan in cap_plan.mean), (
-        "One or more mean plans are empty"
-    )
+    assert all(
+        mean_plan for mean_plan in cap_plan.mean
+    ), "One or more mean plans are empty"
 
     assert len(cap_plan.percentiles) > 0, "percentiles are empty"
-    assert all(percentile_plan for percentile_plan in cap_plan.percentiles.values()), (
-        "One or more percentile plans are empty"
-    )
+    assert all(
+        percentile_plan for percentile_plan in cap_plan.percentiles.values()
+    ), "One or more percentile plans are empty"
 
 
 def test_es_simple_certain():
@@ -189,24 +192,24 @@ def test_es_simple_certain():
         assert plan, "One or more plans is empty"
         assert plan.candidate_clusters, "candidate_clusters is empty"
         assert plan.candidate_clusters.zonal, "candidate_clusters.zonal is empty"
-        assert len(plan.candidate_clusters.zonal) == 9, (
-            "len(candidate_clusters.zonal) != 9"
-        )
+        assert (
+            len(plan.candidate_clusters.zonal) == 9
+        ), "len(candidate_clusters.zonal) != 9"
 
         cluster_type_counts = Counter(
             zone.cluster_type for zone in plan.candidate_clusters.zonal
         )
 
         assert len(cluster_type_counts) == 3, "Expecting 3 cluster types"
-        assert cluster_type_counts["elasticsearch-search"] == 3, (
-            "Expecting exactly 3 search nodes"
-        )
-        assert cluster_type_counts["elasticsearch-master"] == 3, (
-            "Expecting exactly 3 master nodes"
-        )
-        assert cluster_type_counts["elasticsearch-data"] >= 3, (
-            "Expecting at least 3 data nodes"
-        )
+        assert (
+            cluster_type_counts["elasticsearch-search"] == 3
+        ), "Expecting exactly 3 search nodes"
+        assert (
+            cluster_type_counts["elasticsearch-master"] == 3
+        ), "Expecting exactly 3 master nodes"
+        assert (
+            cluster_type_counts["elasticsearch-data"] >= 3
+        ), "Expecting at least 3 data nodes"
 
 
 def test_es_simple_certain_state_size_only():
@@ -240,24 +243,24 @@ def test_es_simple_certain_state_size_only():
         assert plan, "One or more plans is empty"
         assert plan.candidate_clusters, "candidate_clusters is empty"
         assert plan.candidate_clusters.zonal, "candidate_clusters.zonal is empty"
-        assert len(plan.candidate_clusters.zonal) == 9, (
-            "len(candidate_clusters.zonal) != 9"
-        )
+        assert (
+            len(plan.candidate_clusters.zonal) == 9
+        ), "len(candidate_clusters.zonal) != 9"
 
         cluster_type_counts = Counter(
             zone.cluster_type for zone in plan.candidate_clusters.zonal
         )
 
         assert len(cluster_type_counts) == 3, "Expecting 3 cluster types"
-        assert cluster_type_counts["elasticsearch-search"] == 3, (
-            "Expecting exactly 3 search nodes"
-        )
-        assert cluster_type_counts["elasticsearch-master"] == 3, (
-            "Expecting exactly 3 master nodes"
-        )
-        assert cluster_type_counts["elasticsearch-data"] >= 3, (
-            "Expecting at least 3 data nodes"
-        )
+        assert (
+            cluster_type_counts["elasticsearch-search"] == 3
+        ), "Expecting exactly 3 search nodes"
+        assert (
+            cluster_type_counts["elasticsearch-master"] == 3
+        ), "Expecting exactly 3 master nodes"
+        assert (
+            cluster_type_counts["elasticsearch-data"] >= 3
+        ), "Expecting at least 3 data nodes"
 
         # Verify total disk space for elasticsearch-data nodes
         # exceeds expected_allocated_disk_size_gib
@@ -324,9 +327,9 @@ def test_es_data_nodes_reject_shapes_with_no_ram_left_after_reserves():
         - (base_mem + min(32, shapes.instance(name).ram_gib / 2))
         for name in ("r5d.xlarge", "r5d.2xlarge")
     }
-    assert usable["r5d.xlarge"] <= 0 < usable["r5d.2xlarge"], (
-        f"reserving {app_mem_gib} GiB must overrun only r5d.xlarge here: {usable}"
-    )
+    assert (
+        usable["r5d.xlarge"] <= 0 < usable["r5d.2xlarge"]
+    ), f"reserving {app_mem_gib} GiB must overrun only r5d.xlarge here: {usable}"
 
     plans = planner.plan_certain(
         model_name="org.netflix.elasticsearch.node",
@@ -341,9 +344,9 @@ def test_es_data_nodes_reject_shapes_with_no_ram_left_after_reserves():
     ):
         ram_gib = cluster.instance.ram_gib
         reserved = base_mem + min(32, ram_gib / 2)
-        assert ram_gib > reserved, (
-            f"{cluster.instance.name} reserves {reserved} GiB of {ram_gib} GiB"
-        )
+        assert (
+            ram_gib > reserved
+        ), f"{cluster.instance.name} reserves {reserved} GiB of {ram_gib} GiB"
 
 
 def test_es_100_gib_plan_can_use_r5d_xlarge_data_nodes():
@@ -433,3 +436,37 @@ def test_es_data_node_regret_ignores_size(instance_name):
             "mem": 0.0,
         }
     )
+
+
+def test_cpu_bound_data_nodes_match_the_core_based_count():
+    """A CPU-bound data zone needs as many nodes of every shape as main's
+    core math gave: sqrt-staffed cores, half again for merging, per zone, in
+    the candidate's vCPUs."""
+    desires = CapacityDesires(
+        service_tier=1,
+        query_pattern=QueryPattern(
+            estimated_read_per_second=certain_int(200_000),
+            estimated_write_per_second=certain_int(20_000),
+        ),
+        data_shape=DataShape(estimated_state_size_gib=certain_int(50)),
+    )
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=desires,
+        num_results=20,
+        max_results_per_family=5,
+    )
+    merged = desires.merge_with(
+        NflxElasticsearchDataCapacityModel.default_desires(desires, {})
+    )
+    zone_cores = math.ceil(sqrt_staffed_cores(merged) * 1.5) / 3
+
+    assert len(plans) >= 10
+    for plan in plans:
+        zone = plan.candidate_clusters.zonal[0]
+        instance = zone.instance
+        assert zone.count == ceil_ignoring_float_error(
+            normalize_cores_float(zone_cores, instance, merged.reference_shape)
+            / instance.cpu
+        ), instance.name
