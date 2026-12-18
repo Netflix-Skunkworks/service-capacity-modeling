@@ -241,7 +241,9 @@ class NflxElasticsearchArguments(BaseModel):
         description="When sizing from current_clusters, the highest fraction "
         "of each recommended data node's disk that measured usage may fill. It "
         "applies to each data zone's disk_utilization_gib.mid, which should be "
-        "the peak disk used per node over the past week",
+        "the zone's fullest node's peak disk used over the past week. Shards "
+        "don't spread evenly, so capping the average would let the fullest "
+        "node pass the cluster's high disk watermark",
     )
 
 
@@ -354,6 +356,8 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
                     / 100
                     * cpu_to_ncu(zone_instance.cpu * zone_count, zone_instance),
                 )
+                # Sized as if every node were as full as the fullest one, which
+                # keeps headroom for uneven shard placement
                 disk_used_gib_per_zone = max(
                     disk_used_gib_per_zone, zone.disk_utilization_gib.mid * zone_count
                 )
