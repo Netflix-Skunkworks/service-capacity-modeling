@@ -7,7 +7,7 @@ A read-only data serving layer backed by RocksDB that:
 - Serves read traffic with low latency
 - Deploys regionally with configurable replication (RF=2 default)
 
-Note: Algorithm-specific tests live in test_partition_aware_algorithm.py.
+Note: Algorithm-specific tests live in tests/test_partitioned_placement.py.
 These tests focus on model integration and E2E behavior.
 """
 
@@ -47,7 +47,6 @@ from service_capacity_modeling.models.org.netflix.read_only_kv import (
 )
 from tests.util import get_total_storage_gib
 from tests.util import has_local_storage
-
 
 # Property test configuration for Read-Only KV model.
 # See tests/netflix/PROPERTY_TESTING.md for configuration options and examples.
@@ -180,9 +179,9 @@ class TestReadOnlyKVBasicCapacityPlanning:
         # Throughput workloads need sufficient network bandwidth
         total_network = result.count * result.instance.net_mbps
         # 10k RPS * 8KB = 80 MB/s = 640 Mbps
-        assert total_network >= 640, (
-            f"Expected >= 640 Mbps network for throughput workload, got {total_network}"
-        )
+        assert (
+            total_network >= 640
+        ), f"Expected >= 640 Mbps network for throughput workload, got {total_network}"
 
 
 class TestReadOnlyKVLargeInstanceRegret:
@@ -309,13 +308,13 @@ class TestReadOnlyKVStorageTypes:
 
         # Should use local storage instances (i-series, m5d, m6id, r5d, etc.)
         assert has_local_storage(result), "Expected local storage instance"
-        assert result.instance.drive is not None, (
-            f"Expected instance with local drive, got {result.instance.name}"
-        )
+        assert (
+            result.instance.drive is not None
+        ), f"Expected instance with local drive, got {result.instance.name}"
         # No attached drives should be used
-        assert len(result.attached_drives) == 0, (
-            "Expected no attached drives (EBS not supported)"
-        )
+        assert (
+            len(result.attached_drives) == 0
+        ), "Expected no attached drives (EBS not supported)"
 
 
 class TestReadOnlyKVReplication:
@@ -407,9 +406,9 @@ class TestReadOnlyKVClusterConstraints:
 
         for plan in cap_plans:
             result = plan.candidate_clusters.regional[0]
-            assert result.count <= 256, (
-                f"Cluster size {result.count} exceeds max_regional_size=256"
-            )
+            assert (
+                result.count <= 256
+            ), f"Cluster size {result.count} exceeds max_regional_size=256"
 
 
 class TestReadOnlyKVCostCalculation:
@@ -442,9 +441,9 @@ class TestReadOnlyKVCostCalculation:
         )
 
         # Verify no attached drives (local disks only)
-        assert len(result.attached_drives) == 0, (
-            "Expected no attached drives for local disk instances"
-        )
+        assert (
+            len(result.attached_drives) == 0
+        ), "Expected no attached drives for local disk instances"
 
     def test_rf2_cheaper_than_rf3(self):
         """Test that RF=2 is cheaper than or equal to RF=3 for same workload.
@@ -534,9 +533,9 @@ class TestReadOnlyKVMultiplePlans:
                 f"insufficient storage {total_storage} < {min_storage_gib}"
             )
             # Verify instance has local disk (required by partition-aware algorithm)
-            assert result.instance.drive is not None, (
-                f"Plan {i} ({result.instance.name}): expected local disk"
-            )
+            assert (
+                result.instance.drive is not None
+            ), f"Plan {i} ({result.instance.name}): expected local disk"
 
     def test_plans_sorted_by_cost(self):
         """Verify plans are sorted by cost (cheapest first)."""
@@ -552,9 +551,9 @@ class TestReadOnlyKVMultiplePlans:
         assert len(plans) >= 2, "Need at least 2 plans to verify sorting"
 
         costs = [float(p.candidate_clusters.total_annual_cost) for p in plans]
-        assert costs == sorted(costs), (
-            f"Plans should be sorted by cost (ascending), got costs: {costs[:5]}"
-        )
+        assert costs == sorted(
+            costs
+        ), f"Plans should be sorted by cost (ascending), got costs: {costs[:5]}"
 
     def test_different_instance_types_considered(self):
         """Verify planner considers multiple instance types."""
@@ -568,9 +567,9 @@ class TestReadOnlyKVMultiplePlans:
         )
 
         instance_types = {p.candidate_clusters.regional[0].instance.name for p in plans}
-        assert len(instance_types) >= 2, (
-            f"Should consider multiple instance types, got only: {instance_types}"
-        )
+        assert (
+            len(instance_types) >= 2
+        ), f"Should consider multiple instance types, got only: {instance_types}"
 
     def test_all_plans_have_consistent_cluster_type(self):
         """Verify all plans have the correct cluster type."""
@@ -1114,9 +1113,9 @@ class TestReadOnlyKVPartitionAwareAlgorithm:
         ]
 
         for param in required_params:
-            assert param in result.cluster_params, (
-                f"Missing required cluster_param: {param}"
-            )
+            assert (
+                param in result.cluster_params
+            ), f"Missing required cluster_param: {param}"
 
         # Validate values
         replica_count = result.cluster_params["read-only-kv.replica_count"]
