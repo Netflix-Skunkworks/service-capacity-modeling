@@ -2147,22 +2147,22 @@
           "cassandra.net.intra.region": 26215.59,
           "cassandra.zonal-clusters": 44260.02,
           "evcache.zonal-clusters": 223503.0,
-          "nflx-java-app.regional-clusters": 78355.89
+          "nflx-java-app.regional-clusters": 69601.5
         },
         "clusters": [
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "disk_iops": 2,
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2174,16 +2174,16 @@
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "disk_iops": 2,
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2195,16 +2195,16 @@
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "disk_iops": 2,
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2310,17 +2310,17 @@
             "instance": "c5d.12xlarge"
           },
           {
-            "annual_cost": 78355.89,
+            "annual_cost": 69601.5,
             "attached_drives": [
               "gp2 : 20GB"
             ],
             "cluster_type": "dgwkv",
-            "count": 9,
+            "count": 6,
             "deployment": "regional",
-            "instance": "c8a.12xlarge"
+            "instance": "c8a.16xlarge"
           }
         ],
-        "total_annual_cost": 405073.26
+        "total_annual_cost": 396318.87
       },
       {
         "annual_costs": {
@@ -2329,22 +2329,22 @@
           "cassandra.net.intra.region": 21924.7,
           "cassandra.zonal-clusters": 30828.0,
           "evcache.zonal-clusters": 223503.0,
-          "nflx-java-app.regional-clusters": 78355.89
+          "nflx-java-app.regional-clusters": 69601.5
         },
         "clusters": [
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
                 "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2356,16 +2356,16 @@
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
                 "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2377,16 +2377,16 @@
           {
             "annual_cost": 74501.0,
             "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
+              "effective_disk_per_node_gib": 885,
               "evcache.copies": 3,
               "required_nodes_by_type": {
                 "cluster_size": 29,
                 "cpu": 29,
                 "disk_capacity": 1,
                 "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 1
+                "memory": 1,
+                "min_count": 2,
+                "network": 2
               },
               "resource_bottleneck": "cpu"
             },
@@ -2489,196 +2489,17 @@
             "instance": "c6id.4xlarge"
           },
           {
-            "annual_cost": 78355.89,
+            "annual_cost": 69601.5,
             "attached_drives": [
               "gp2 : 20GB"
             ],
             "cluster_type": "dgwkv",
-            "count": 9,
+            "count": 6,
             "deployment": "regional",
-            "instance": "c8a.12xlarge"
+            "instance": "c8a.16xlarge"
           }
         ],
-        "total_annual_cost": 382032.6
-      },
-      {
-        "annual_costs": {
-          "cassandra.backup.s3-standard": 9424.81,
-          "cassandra.net.inter.region": 38304.55,
-          "cassandra.net.intra.region": 38304.55,
-          "cassandra.zonal-clusters": 30828.0,
-          "evcache.zonal-clusters": 223503.0,
-          "nflx-java-app.regional-clusters": 83050.05
-        },
-        "clusters": [
-          {
-            "annual_cost": 74501.0,
-            "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
-              "evcache.copies": 3,
-              "required_nodes_by_type": {
-                "cluster_size": 29,
-                "cpu": 29,
-                "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 2
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "evcache",
-            "count": 29,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 74501.0,
-            "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
-              "evcache.copies": 3,
-              "required_nodes_by_type": {
-                "cluster_size": 29,
-                "cpu": 29,
-                "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 2
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "evcache",
-            "count": 29,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 74501.0,
-            "cluster_params": {
-              "effective_disk_per_node_gib": 643.5840000000001,
-              "evcache.copies": 3,
-              "required_nodes_by_type": {
-                "cluster_size": 29,
-                "cpu": 29,
-                "disk_capacity": 1,
-                "disk_iops": 1,
-                "memory": 2,
-                "min_count": 1,
-                "network": 2
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "evcache",
-            "count": 29,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 10276.0,
-            "cluster_params": {
-              "cassandra.compaction.min_threshold": 4,
-              "cassandra.compute_buffer_ratio": 1.38,
-              "cassandra.heap.gib": 15.0,
-              "cassandra.heap.table.percent": 0.11,
-              "cassandra.heap.write.percent": 0.25,
-              "cassandra.keyspace.rf": 3,
-              "cassandra.read_io_per_lcs_level": 1.8,
-              "cassandra.storage_buffer_ratio": 3.83,
-              "effective_disk_per_node_gib": 885,
-              "rank_penalties": {
-                "ephemeral_maintenance": 0.2
-              },
-              "required_nodes_by_type": {
-                "cluster_size": 4,
-                "cpu": 4,
-                "disk_capacity": 1,
-                "disk_iops": 0,
-                "memory": 3,
-                "min_count": 2,
-                "network": 1
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "cassandra",
-            "count": 4,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 10276.0,
-            "cluster_params": {
-              "cassandra.compaction.min_threshold": 4,
-              "cassandra.compute_buffer_ratio": 1.38,
-              "cassandra.heap.gib": 15.0,
-              "cassandra.heap.table.percent": 0.11,
-              "cassandra.heap.write.percent": 0.25,
-              "cassandra.keyspace.rf": 3,
-              "cassandra.read_io_per_lcs_level": 1.8,
-              "cassandra.storage_buffer_ratio": 3.83,
-              "effective_disk_per_node_gib": 885,
-              "rank_penalties": {
-                "ephemeral_maintenance": 0.2
-              },
-              "required_nodes_by_type": {
-                "cluster_size": 4,
-                "cpu": 4,
-                "disk_capacity": 1,
-                "disk_iops": 0,
-                "memory": 3,
-                "min_count": 2,
-                "network": 1
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "cassandra",
-            "count": 4,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 10276.0,
-            "cluster_params": {
-              "cassandra.compaction.min_threshold": 4,
-              "cassandra.compute_buffer_ratio": 1.38,
-              "cassandra.heap.gib": 15.0,
-              "cassandra.heap.table.percent": 0.11,
-              "cassandra.heap.write.percent": 0.25,
-              "cassandra.keyspace.rf": 3,
-              "cassandra.read_io_per_lcs_level": 1.8,
-              "cassandra.storage_buffer_ratio": 3.83,
-              "effective_disk_per_node_gib": 885,
-              "rank_penalties": {
-                "ephemeral_maintenance": 0.2
-              },
-              "required_nodes_by_type": {
-                "cluster_size": 4,
-                "cpu": 4,
-                "disk_capacity": 1,
-                "disk_iops": 0,
-                "memory": 3,
-                "min_count": 2,
-                "network": 1
-              },
-              "resource_bottleneck": "cpu"
-            },
-            "cluster_type": "cassandra",
-            "count": 4,
-            "deployment": "zonal",
-            "instance": "c6id.4xlarge"
-          },
-          {
-            "annual_cost": 83050.05,
-            "attached_drives": [
-              "gp2 : 20GB"
-            ],
-            "cluster_type": "dgwkv",
-            "count": 15,
-            "deployment": "regional",
-            "instance": "c7a.8xlarge"
-          }
-        ],
-        "total_annual_cost": 423414.95
+        "total_annual_cost": 373278.21
       }
     ],
     "mean": [
@@ -2689,7 +2510,7 @@
           "cassandra.net.intra.region": 24746.11,
           "cassandra.zonal-clusters": 44260.02,
           "evcache.zonal-clusters": 223503.0,
-          "nflx-java-app.regional-clusters": 78355.89
+          "nflx-java-app.regional-clusters": 69601.5
         },
         "clusters": [
           {
@@ -2852,17 +2673,17 @@
             "instance": "c5d.12xlarge"
           },
           {
-            "annual_cost": 78355.89,
+            "annual_cost": 69601.5,
             "attached_drives": [
               "gp2 : 20GB"
             ],
             "cluster_type": "dgwkv",
-            "count": 9,
+            "count": 6,
             "deployment": "regional",
-            "instance": "c8a.12xlarge"
+            "instance": "c8a.16xlarge"
           }
         ],
-        "total_annual_cost": 401747.93
+        "total_annual_cost": 392993.54
       },
       {
         "annual_costs": {
@@ -2871,7 +2692,7 @@
           "cassandra.net.intra.region": 24746.11,
           "cassandra.zonal-clusters": 46243.98,
           "evcache.zonal-clusters": 243430.11,
-          "nflx-java-app.regional-clusters": 83050.05
+          "nflx-java-app.regional-clusters": 80968.68
         },
         "clusters": [
           {
@@ -3034,14 +2855,14 @@
             "instance": "c6id.12xlarge"
           },
           {
-            "annual_cost": 83050.05,
+            "annual_cost": 80968.68,
             "attached_drives": [
               "gp2 : 20GB"
             ],
             "cluster_type": "dgwkv",
-            "count": 15,
+            "count": 6,
             "deployment": "regional",
-            "instance": "c7a.8xlarge"
+            "instance": "m8a.16xlarge"
           }
         ],
         "total_annual_cost": 428353.16
@@ -3058,7 +2879,7 @@
             "cassandra.net.intra.region": 19808.64,
             "cassandra.zonal-clusters": 30828.0,
             "evcache.zonal-clusters": 223503.0,
-            "nflx-java-app.regional-clusters": 78355.89
+            "nflx-java-app.regional-clusters": 69601.5
           },
           "clusters": [
             {
@@ -3218,17 +3039,17 @@
               "instance": "c6id.4xlarge"
             },
             {
-              "annual_cost": 78355.89,
+              "annual_cost": 69601.5,
               "attached_drives": [
                 "gp2 : 20GB"
               ],
               "cluster_type": "dgwkv",
-              "count": 9,
+              "count": 6,
               "deployment": "regional",
-              "instance": "c8a.12xlarge"
+              "instance": "c8a.16xlarge"
             }
           ],
-          "total_annual_cost": 377304.36
+          "total_annual_cost": 368549.97
         },
         {
           "annual_costs": {
@@ -3421,7 +3242,7 @@
             "cassandra.net.intra.region": 23903.6,
             "cassandra.zonal-clusters": 44260.02,
             "evcache.zonal-clusters": 223503.0,
-            "nflx-java-app.regional-clusters": 78355.89
+            "nflx-java-app.regional-clusters": 69601.5
           },
           "clusters": [
             {
@@ -3584,17 +3405,17 @@
               "instance": "c5d.12xlarge"
             },
             {
-              "annual_cost": 78355.89,
+              "annual_cost": 69601.5,
               "attached_drives": [
                 "gp2 : 20GB"
               ],
               "cluster_type": "dgwkv",
-              "count": 9,
+              "count": 6,
               "deployment": "regional",
-              "instance": "c8a.12xlarge"
+              "instance": "c8a.16xlarge"
             }
           ],
-          "total_annual_cost": 399860.48
+          "total_annual_cost": 391106.09
         },
         {
           "annual_costs": {
@@ -3603,7 +3424,7 @@
             "cassandra.net.intra.region": 23903.6,
             "cassandra.zonal-clusters": 46243.98,
             "evcache.zonal-clusters": 243430.11,
-            "nflx-java-app.regional-clusters": 83050.05
+            "nflx-java-app.regional-clusters": 80968.68
           },
           "clusters": [
             {
@@ -3766,14 +3587,14 @@
               "instance": "c6id.12xlarge"
             },
             {
-              "annual_cost": 83050.05,
+              "annual_cost": 80968.68,
               "attached_drives": [
                 "gp2 : 20GB"
               ],
               "cluster_type": "dgwkv",
-              "count": 15,
+              "count": 6,
               "deployment": "regional",
-              "instance": "c7a.8xlarge"
+              "instance": "m8a.16xlarge"
             }
           ],
           "total_annual_cost": 426465.71
@@ -3787,7 +3608,7 @@
             "cassandra.net.intra.region": 32269.87,
             "cassandra.zonal-clusters": 44260.02,
             "evcache.zonal-clusters": 223503.0,
-            "nflx-java-app.regional-clusters": 83850.42
+            "nflx-java-app.regional-clusters": 75024.06
           },
           "clusters": [
             {
@@ -3950,17 +3771,17 @@
               "instance": "c5d.12xlarge"
             },
             {
-              "annual_cost": 83850.42,
+              "annual_cost": 75024.06,
               "attached_drives": [
                 "gp2 : 20GB"
               ],
               "cluster_type": "dgwkv",
-              "count": 57,
+              "count": 51,
               "deployment": "regional",
               "instance": "c8a.2xlarge"
             }
           ],
-          "total_annual_cost": 424071.82
+          "total_annual_cost": 415245.46
         },
         {
           "annual_costs": {
@@ -3969,7 +3790,7 @@
             "cassandra.net.intra.region": 32269.87,
             "cassandra.zonal-clusters": 46243.98,
             "evcache.zonal-clusters": 243430.11,
-            "nflx-java-app.regional-clusters": 88326.0
+            "nflx-java-app.regional-clusters": 87100.35
           },
           "clusters": [
             {
@@ -4132,14 +3953,14 @@
               "instance": "c6id.12xlarge"
             },
             {
-              "annual_cost": 88326.0,
+              "annual_cost": 87100.35,
               "attached_drives": [
                 "gp2 : 20GB"
               ],
               "cluster_type": "dgwkv",
-              "count": 63,
+              "count": 51,
               "deployment": "regional",
-              "instance": "c7a.2xlarge"
+              "instance": "m8a.2xlarge"
             }
           ],
           "total_annual_cost": 450458.47

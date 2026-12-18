@@ -847,6 +847,7 @@ class TestReadOnlyKVPartitionAwareAlgorithm:
             (BufferComponent.storage, 1.2, 4, 9),
         ],
     )
+    # pylint: disable-next=too-many-positional-arguments
     def test_only_memory_buffers_add_sst_memory_headroom(
         self,
         sst_memory_desires,
