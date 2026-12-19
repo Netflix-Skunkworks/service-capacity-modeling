@@ -48,6 +48,11 @@ repos:
         language: system
         types: [python]
         exclude: ^tests/
+      - id: repo-ast-guardrails
+        name: repo AST guardrails
+        entry: python scripts/check_repo_ast.py
+        language: system
+        types: [python]
       - id: capture-baseline
         name: capture cost baseline
         entry: tox -e capture-baseline --
