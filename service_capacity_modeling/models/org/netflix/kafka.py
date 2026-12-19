@@ -97,25 +97,11 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
     ``instance`` to size the zone's CPU for, rounded only at the node count.
     The requirement's cpu_cores is the rounded figure the plan reports.
     """
-    normalized_to_mib = desires.model_copy(deep=True)
     read_mib_per_second = (
-        normalized_to_mib.query_pattern.estimated_mean_read_size_bytes.mid
-        / MIB_IN_BYTES
+        desires.query_pattern.estimated_mean_read_size_bytes.mid / MIB_IN_BYTES
     )
     write_mib_per_second = (
-        normalized_to_mib.query_pattern.estimated_mean_write_size_bytes.mid
-        / MIB_IN_BYTES
-    )
-
-    # 1 concurrent reader, cpu time is per MiB read
-    # 0.5 MiB / second
-    rps = normalized_to_mib.query_pattern.estimated_read_per_second
-    wps = normalized_to_mib.query_pattern.estimated_write_per_second
-    normalized_to_mib.query_pattern.estimated_read_per_second = rps.scale(
-        read_mib_per_second
-    )
-    normalized_to_mib.query_pattern.estimated_write_per_second = wps.scale(
-        write_mib_per_second
+        desires.query_pattern.estimated_mean_write_size_bytes.mid / MIB_IN_BYTES
     )
     # use the current cluster capacity if available
     current_zonal_capacity = _get_current_zonal_cluster(desires)
@@ -135,27 +121,28 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
         # zonal_requirements_from_current uses the midpoint utilization of the
         # current cluster. For Kafka, we want to use the high value instead
         # for cpu, disk, network, etc.
-        normalize_midpoint_desires = desires.model_copy(deep=True)
-        # This is checked in the if statement above. Assert here for mypy linter purpose
-        assert normalize_midpoint_desires.current_clusters is not None
-        curr_disk = desires.current_clusters.zonal[0].disk_utilization_gib
-        curr_cpu = desires.current_clusters.zonal[0].cpu_utilization
-        curr_network = desires.current_clusters.zonal[0].network_utilization_mbps
-        normalize_midpoint_desires.current_clusters.zonal[
-            0
-        ].disk_utilization_gib = Interval(
-            low=curr_disk.high, mid=curr_disk.high, high=curr_disk.high
+        curr_zonal = desires.current_clusters.zonal[0]
+        curr_disk = curr_zonal.disk_utilization_gib
+        curr_cpu = curr_zonal.cpu_utilization
+        curr_network = curr_zonal.network_utilization_mbps
+        normalized_zonal = curr_zonal.model_copy(
+            update={
+                "disk_utilization_gib": Interval(
+                    low=curr_disk.high, mid=curr_disk.high, high=curr_disk.high
+                ),
+                "cpu_utilization": Interval(
+                    low=curr_cpu.high, mid=curr_cpu.high, high=curr_cpu.high
+                ),
+                "network_utilization_mbps": Interval(
+                    low=curr_network.high, mid=curr_network.high, high=curr_network.high
+                ),
+            }
         )
-        normalize_midpoint_desires.current_clusters.zonal[0].cpu_utilization = Interval(
-            low=curr_cpu.high, mid=curr_cpu.high, high=curr_cpu.high
-        )
-        normalize_midpoint_desires.current_clusters.zonal[
-            0
-        ].network_utilization_mbps = Interval(
-            low=curr_network.high, mid=curr_network.high, high=curr_network.high
+        normalized_current_clusters = desires.current_clusters.model_copy(
+            update={"zonal": [normalized_zonal, *desires.current_clusters.zonal[1:]]}
         )
         capacity_requirement = zonal_requirements_from_current(
-            current_cluster=normalize_midpoint_desires.current_clusters,
+            current_cluster=normalized_current_clusters,
             buffers=desires.buffers,
             instance=instance,
             reference_shape=current_zonal_capacity.cluster_instance,
@@ -168,14 +155,35 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
         )
         # Busy compute over each vCPU's share after the instance's headroom.
         sizing_cores = RequirementFromCurrentCapacity(
-            current_capacity=normalize_midpoint_desires.current_clusters.zonal[0],
+            current_capacity=normalized_zonal,
             buffers=desires.buffers,
         ).exact_cpu(instance)
     else:
+        # 1 concurrent reader, cpu time is per MiB read
+        # 0.5 MiB / second
+        normalized_to_mib = desires.model_copy(
+            update={
+                "query_pattern": desires.query_pattern.model_copy(
+                    update={
+                        "estimated_read_per_second": (
+                            desires.query_pattern.estimated_read_per_second.scale(
+                                read_mib_per_second
+                            )
+                        ),
+                        "estimated_write_per_second": (
+                            desires.query_pattern.estimated_write_per_second.scale(
+                                write_mib_per_second
+                            )
+                        ),
+                    }
+                )
+            }
+        )
         # Sqrt staffing already allows for queueing.
+        staffed_cores = sqrt_staffed_cores(normalized_to_mib)
         sizing_cores = (
             normalize_cores_float(
-                sqrt_staffed_cores(normalized_to_mib),
+                staffed_cores,
                 instance,
                 desires.reference_shape,
             )
@@ -184,7 +192,7 @@ def _estimate_kafka_requirement(  # pylint: disable=too-many-positional-argument
         # We have no existing utilization to go from
         needed_cores = (
             normalize_cores(
-                core_count=sqrt_staffed_cores(normalized_to_mib),
+                core_count=staffed_cores,
                 target_shape=instance,
                 reference_shape=desires.reference_shape,
             )
@@ -377,14 +385,13 @@ def _estimate_kafka_cluster_zonal(  # noqa: C901
         min_count_for_tier = 2
 
     # Kafka read io / second is zonal
-    normalized_to_mib = desires.model_copy(deep=True)
     read_mib_per_second: int = (
-        int(normalized_to_mib.query_pattern.estimated_mean_read_size_bytes.mid)
+        int(desires.query_pattern.estimated_mean_read_size_bytes.mid)
         // MIB_IN_BYTES
         // zones_per_region
     )
     write_mib_per_second: int = (
-        int(normalized_to_mib.query_pattern.estimated_mean_write_size_bytes.mid)
+        int(desires.query_pattern.estimated_mean_write_size_bytes.mid)
         // MIB_IN_BYTES
         // zones_per_region
     )
