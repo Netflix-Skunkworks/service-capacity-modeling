@@ -350,6 +350,11 @@ def _format_cluster(cluster: ClusterCapacity, deployment: str) -> dict[str, Any]
             dict(sorted(cluster.cluster_params.items()))
         )
 
+    if cluster.alternative_instances:
+        info["alternative_instances"] = [
+            alt.name for alt in cluster.alternative_instances
+        ]
+
     return cast(dict[str, Any], _round_cost_leaves(info))
 
 

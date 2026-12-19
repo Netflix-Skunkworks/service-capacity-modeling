@@ -8,6 +8,7 @@ from typing import Callable
 from typing import cast
 from typing import Dict
 from typing import Generator
+from typing import Iterable
 from typing import List
 from typing import Optional
 from typing import Sequence
@@ -17,6 +18,7 @@ from pydantic import Field
 
 from service_capacity_modeling.hardware import HardwareShapes
 from service_capacity_modeling.hardware import shapes
+from service_capacity_modeling.interface import AlternativeInstanceOptions
 from service_capacity_modeling.interface import CapacityDesires
 from service_capacity_modeling.interface import CapacityPlan
 from service_capacity_modeling.interface import CapacityRegretParameters
@@ -78,6 +80,14 @@ class PlannerArguments(ExcludeUnsetModel):
         "Higher values expose within-family size trade-offs "
         "(e.g., 8×xlarge vs 2×4xlarge).",
     )
+    alternative_instances: Optional[AlternativeInstanceOptions] = Field(
+        default_factory=AlternativeInstanceOptions,
+        description="Options to pick alternative instance types that can run "
+        "each plan's main cluster at the same node count and layout. Enabled "
+        "by default for models that implement same_cluster_topology_args(); "
+        "set to None or max_alternatives=0 to disable. Supported for certain "
+        "planning only.",
+    )
 
 
 class _CertainResult(ExcludeUnsetModel):
@@ -85,6 +95,135 @@ class _CertainResult(ExcludeUnsetModel):
 
     plans: Sequence[CapacityPlan]
     excuses: Sequence[Excuse] = []
+
+
+def _main_cluster(plan: CapacityPlan) -> Optional[ClusterCapacity]:
+    """The cluster alternatives replace: the first regional, else first zonal."""
+    clusters = plan.candidate_clusters
+    found = clusters.regional or clusters.zonal
+    return found[0] if found else None
+
+
+def _drive_shapes(cluster: ClusterCapacity) -> List[Tuple[str, int]]:
+    """The attached drives one launch template fixes for every instance type."""
+    return [(d.name, d.size_gib) for d in cluster.attached_drives]
+
+
+def _replanned_alternatives(  # pylint: disable=too-many-positional-arguments
+    model: CapacityModel,
+    main: ClusterCapacity,
+    desires: CapacityDesires,
+    extra_model_arguments: Dict[str, Any],
+    scenarios: Sequence[Tuple[Instance, Drive, RegionContext]],
+    max_cost: float,
+) -> List[Tuple[Instance, float]]:
+    """Other instance types that run ``main`` with their cluster cost, found
+    by planning each type again with ``model.same_cluster_topology_args(main)``.
+
+    Some models treat those arguments as a floor or ignore them, so a type
+    qualifies only when its plan lands on exactly ``main``'s node count with
+    the same CPU architecture and attached drives.
+    """
+    topology_args = model.same_cluster_topology_args(main)
+    if topology_args is None:
+        return []
+    pinned_args = {**extra_model_arguments, **topology_args}
+    drives = _drive_shapes(main)
+    drive_names = {name for name, _ in drives}
+    platforms = tuple(main.instance.platforms)
+    found: List[Tuple[Instance, float]] = []
+    for instance, drive, context in scenarios:
+        if instance.family == main.instance.family:
+            continue
+        if tuple(instance.platforms) != platforms:
+            continue
+        if instance.annual_cost * main.count > max_cost:
+            continue
+        if drive_names and drive.name not in drive_names:
+            continue
+        plan = model.capacity_plan(
+            instance=instance,
+            drive=drive,
+            context=context,
+            desires=desires,
+            extra_model_arguments=pinned_args,
+        )
+        if not isinstance(plan, CapacityPlan):
+            continue
+        cluster = _main_cluster(plan)
+        if (
+            cluster is None
+            or cluster.count != main.count
+            or _drive_shapes(cluster) != drives
+        ):
+            continue
+        found.append((instance, cluster.annual_cost))
+    return found
+
+
+def _choose_alternatives(
+    primary: ClusterCapacity,
+    candidates: Iterable[Tuple[Instance, float]],
+    options: AlternativeInstanceOptions,
+) -> List[Instance]:
+    """The candidates ``options`` keeps: the cheapest type per other allowed
+    family, within the cost cap, cheapest first."""
+    if options.max_alternatives <= 0:
+        return []
+    max_cost = primary.annual_cost * (1 + options.max_cost_increase)
+    by_family: Dict[str, Tuple[float, Instance]] = {}
+    for instance, cost in candidates:
+        family = instance.family
+        if family == primary.instance.family or cost > max_cost:
+            continue
+        kept = by_family.get(family)
+        if kept is None or (cost, instance.name) < (kept[0], kept[1].name):
+            by_family[family] = (cost, instance)
+    ranked = sorted(by_family.values(), key=lambda kept: (kept[0], kept[1].name))
+    return [instance for _, instance in ranked[: options.max_alternatives]]
+
+
+def _with_alternatives(  # pylint: disable=too-many-positional-arguments
+    model: CapacityModel,
+    plan: CapacityPlan,
+    desires: CapacityDesires,
+    extra_model_arguments: Dict[str, Any],
+    scenarios: Sequence[Tuple[Instance, Drive, RegionContext]],
+    options: AlternativeInstanceOptions,
+) -> CapacityPlan:
+    """Attach instance types that can run the plan's main cluster at its
+    exact node count and layout, to every zone of that cluster."""
+    main = _main_cluster(plan)
+    if main is None or options.max_alternatives <= 0:
+        return plan
+    max_cost = main.annual_cost * (1 + options.max_cost_increase)
+    found = _replanned_alternatives(
+        model, main, desires, extra_model_arguments, scenarios, max_cost
+    )
+    alternatives = _choose_alternatives(main, found, options)
+    if not alternatives:
+        return plan
+    update = {"alternative_instances": alternatives}
+
+    def attach(found_in: Sequence[ClusterCapacity]) -> List[ClusterCapacity]:
+        if not found_in or found_in[0] is not main:
+            return list(found_in)
+        return [
+            c.model_copy(update=update) if c.cluster_type == main.cluster_type else c
+            for c in found_in
+        ]
+
+    clusters = plan.candidate_clusters
+    return plan.model_copy(
+        update={
+            "candidate_clusters": clusters.model_copy(
+                update={
+                    "zonal": attach(clusters.zonal),
+                    "regional": attach(clusters.regional),
+                }
+            )
+        }
+    )
 
 
 class _UncertainSampleData(ExcludeUnsetModel):
@@ -625,6 +764,7 @@ class CapacityPlanner:
                     lifecycles=lifecycles,
                     instance_families=percentile_sub_instance_families,
                     drives=drives,
+                    planner_arguments=PlannerArguments(alternative_instances=None),
                 )
                 if percentile_sub_result.plans:
                     percentile_plan.append(percentile_sub_result.plans)
@@ -668,6 +808,7 @@ class CapacityPlanner:
                 lifecycles=lifecycles,
                 instance_families=mean_sub_instance_families,
                 drives=drives,
+                planner_arguments=PlannerArguments(alternative_instances=None),
             )
             if mean_sub_result.plans:
                 mean_plans.append(mean_sub_result.plans)
@@ -786,7 +927,8 @@ class CapacityPlanner:
             excuses_by_model=excuses_by_model,
         )
 
-    def _plan_certain(  # pylint: disable=too-many-positional-arguments
+    # pylint: disable-next=too-many-positional-arguments,too-many-locals
+    def _plan_certain(
         self,
         model_name: str,
         region: str,
@@ -802,13 +944,18 @@ class CapacityPlanner:
         extra_model_arguments = extra_model_arguments or {}
         pargs = planner_arguments or PlannerArguments()
         model = self._models[model_name]
+        alt_options = pargs.alternative_instances
+        want_alternatives = alt_options is not None and alt_options.max_alternatives > 0
 
         plans: List[CapacityPlan] = []
         excuses: List[Excuse] = []
+        scenarios: List[Tuple[Instance, Drive, RegionContext]] = []
         current_inst = current_instance_name(desires)
         for instance, drive, context in self.generate_scenarios(
             model, region, desires, num_regions, lifecycles, instance_families, drives
         ):
+            if want_alternatives:
+                scenarios.append((instance, drive, context))
             match model.capacity_plan(
                 instance=instance,
                 drive=drive,
@@ -830,12 +977,22 @@ class CapacityPlanner:
         plans.sort(key=lambda p: (p.rank, p.candidate_clusters.total_annual_cost))
 
         num_results = num_results or self._default_num_results
-        return _CertainResult(
-            plans=reduce_by_family(
-                plans, max_results_per_family=pargs.max_results_per_family
-            )[:num_results],
-            excuses=excuses,
-        )
+        kept = reduce_by_family(
+            plans, max_results_per_family=pargs.max_results_per_family
+        )[:num_results]
+        if want_alternatives and alt_options is not None:
+            kept = [
+                _with_alternatives(
+                    model,
+                    plan,
+                    desires,
+                    extra_model_arguments,
+                    scenarios,
+                    alt_options,
+                )
+                for plan in kept
+            ]
+        return _CertainResult(plans=kept, excuses=excuses)
 
     def _get_model_costs(
         self,
@@ -1185,6 +1342,13 @@ class CapacityPlanner:
         pargs = planner_arguments or PlannerArguments(
             max_results_per_family=max_results_per_family
         )
+        if (
+            "alternative_instances" in pargs.model_fields_set
+            and pargs.alternative_instances is not None
+            and pargs.alternative_instances.max_alternatives > 0
+        ):
+            raise ValueError("alternative_instances supports certain planning only")
+        uncertain_pargs = pargs.model_copy(update={"alternative_instances": None})
 
         if not all(0 <= p <= 100 for p in percentiles):
             raise ValueError("percentiles must be an integer in the range [0, 100]")
@@ -1213,7 +1377,7 @@ class CapacityPlanner:
             drives=drives,
             regret_params=regret_params,
             extra_model_arguments=extra_model_arguments,
-            planner_arguments=pargs,
+            planner_arguments=uncertain_pargs,
             instance_filters_by_model=instance_filters_by_model,
         )
         regret_details_by_model = sample_data.regret_details_by_model

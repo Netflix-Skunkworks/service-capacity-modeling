@@ -102,6 +102,10 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 7707.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -133,6 +137,10 @@
         "instance": "c6id.4xlarge"
       },
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 7707.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -164,6 +172,10 @@
         "instance": "c6id.4xlarge"
       },
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 7707.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -210,6 +222,11 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "r8a.4xlarge",
+          "c8i.8xlarge",
+          "c7a.8xlarge"
+        ],
         "annual_cost": 18654.76,
         "attached_drives": [
           "gp3 : 100GB"
@@ -251,6 +268,11 @@
         "instance": "m8a.4xlarge"
       },
       {
+        "alternative_instances": [
+          "r8a.4xlarge",
+          "c8i.8xlarge",
+          "c7a.8xlarge"
+        ],
         "annual_cost": 18654.76,
         "attached_drives": [
           "gp3 : 100GB"
@@ -292,6 +314,11 @@
         "instance": "m8a.4xlarge"
       },
       {
+        "alternative_instances": [
+          "r8a.4xlarge",
+          "c8i.8xlarge",
+          "c7a.8xlarge"
+        ],
         "annual_cost": 18654.76,
         "attached_drives": [
           "gp3 : 100GB"
@@ -348,6 +375,10 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 20552.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -379,6 +410,10 @@
         "instance": "c6id.4xlarge"
       },
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 20552.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -410,6 +445,10 @@
         "instance": "c6id.4xlarge"
       },
       {
+        "alternative_instances": [
+          "m6id.4xlarge",
+          "m6idn.4xlarge"
+        ],
         "annual_cost": 20552.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -456,6 +495,11 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "m7a.2xlarge",
+          "m8a.2xlarge",
+          "r8i.2xlarge"
+        ],
         "annual_cost": 514569.6,
         "attached_drives": [
           "gp3 : 5600GB"
@@ -500,6 +544,11 @@
         "instance": "m8i.2xlarge"
       },
       {
+        "alternative_instances": [
+          "m7a.2xlarge",
+          "m8a.2xlarge",
+          "r8i.2xlarge"
+        ],
         "annual_cost": 514569.6,
         "attached_drives": [
           "gp3 : 5600GB"
@@ -544,6 +593,11 @@
         "instance": "m8i.2xlarge"
       },
       {
+        "alternative_instances": [
+          "m7a.2xlarge",
+          "m8a.2xlarge",
+          "r8i.2xlarge"
+        ],
         "annual_cost": 514569.6,
         "attached_drives": [
           "gp3 : 5600GB"
@@ -603,6 +657,11 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "r7i.xlarge",
+          "r8i.xlarge",
+          "r7a.xlarge"
+        ],
         "annual_cost": 262328.25,
         "attached_drives": [
           "gp3 : 2727GB"
@@ -644,6 +703,11 @@
         "instance": "r6a.xlarge"
       },
       {
+        "alternative_instances": [
+          "r7i.xlarge",
+          "r8i.xlarge",
+          "r7a.xlarge"
+        ],
         "annual_cost": 262328.25,
         "attached_drives": [
           "gp3 : 2727GB"
@@ -685,6 +749,11 @@
         "instance": "r6a.xlarge"
       },
       {
+        "alternative_instances": [
+          "r7i.xlarge",
+          "r8i.xlarge",
+          "r7a.xlarge"
+        ],
         "annual_cost": 262328.25,
         "attached_drives": [
           "gp3 : 2727GB"
@@ -741,6 +810,11 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "r6i.xlarge",
+          "r7i.xlarge",
+          "r8i.xlarge"
+        ],
         "annual_cost": 85639.89,
         "attached_drives": [
           "gp3 : 2181GB"
@@ -782,6 +856,11 @@
         "instance": "r6a.xlarge"
       },
       {
+        "alternative_instances": [
+          "r6i.xlarge",
+          "r7i.xlarge",
+          "r8i.xlarge"
+        ],
         "annual_cost": 85639.89,
         "attached_drives": [
           "gp3 : 2181GB"
@@ -823,6 +902,11 @@
         "instance": "r6a.xlarge"
       },
       {
+        "alternative_instances": [
+          "r6i.xlarge",
+          "r7i.xlarge",
+          "r8i.xlarge"
+        ],
         "annual_cost": 85639.89,
         "attached_drives": [
           "gp3 : 2181GB"
@@ -879,6 +963,11 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "c8a.4xlarge",
+          "m7a.4xlarge",
+          "m8a.4xlarge"
+        ],
         "annual_cost": 273322.19,
         "attached_drives": [
           "gp3 : 2500GB"
@@ -955,6 +1044,11 @@
         "instance": "c7a.4xlarge"
       },
       {
+        "alternative_instances": [
+          "c8a.4xlarge",
+          "m7a.4xlarge",
+          "m8a.4xlarge"
+        ],
         "annual_cost": 273322.19,
         "attached_drives": [
           "gp3 : 2500GB"
@@ -1031,6 +1125,11 @@
         "instance": "c7a.4xlarge"
       },
       {
+        "alternative_instances": [
+          "c8a.4xlarge",
+          "m7a.4xlarge",
+          "m8a.4xlarge"
+        ],
         "annual_cost": 273322.19,
         "attached_drives": [
           "gp3 : 2500GB"
@@ -2733,6 +2832,10 @@
         "instance": "c6id.4xlarge"
       },
       {
+        "alternative_instances": [
+          "c6id.4xlarge",
+          "m6id.4xlarge"
+        ],
         "annual_cost": 12295.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -2764,6 +2867,10 @@
         "instance": "c5d.4xlarge"
       },
       {
+        "alternative_instances": [
+          "c6id.4xlarge",
+          "m6id.4xlarge"
+        ],
         "annual_cost": 12295.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -2795,6 +2902,10 @@
         "instance": "c5d.4xlarge"
       },
       {
+        "alternative_instances": [
+          "c6id.4xlarge",
+          "m6id.4xlarge"
+        ],
         "annual_cost": 12295.0,
         "cluster_params": {
           "cassandra.compaction.min_threshold": 4,
@@ -2848,6 +2959,9 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "i7ie.xlarge"
+        ],
         "annual_cost": 149967.0,
         "cluster_params": {
           "effective_disk_per_node_gib": 2328,
@@ -2876,6 +2990,10 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "i7i.xlarge",
+          "i7ie.xlarge"
+        ],
         "annual_cost": 14523.96,
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
@@ -2904,6 +3022,10 @@
     },
     "clusters": [
       {
+        "alternative_instances": [
+          "m6idn.2xlarge",
+          "r6id.2xlarge"
+        ],
         "annual_cost": 7816.65,
         "cluster_params": {
           "effective_disk_per_node_gib": 441,
