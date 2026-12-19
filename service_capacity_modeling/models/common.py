@@ -647,9 +647,8 @@ def compute_stateful_zone(  # pylint: disable=too-many-positional-arguments
     # or less IOs for a given data size as well as space
     # Contract for disk ios is
     # (per_node_size_gib, node_count) -> (read_ios, write_ios)
-    required_disk_ios: Callable[
-        [float, int], Tuple[float, float]
-    ] = lambda size_gib, count: (0, 0),
+    required_disk_ios: Callable[[float, int], Tuple[float, float]] = lambda size_gib,
+    count: (0, 0),
     # Provisioned attached-drive throughput in MiB/s, same contract as disk ios
     required_disk_throughput: Callable[[float, int], float] = lambda size_gib, count: 0,
     # Some stateful clusters have sidecars that take memory
