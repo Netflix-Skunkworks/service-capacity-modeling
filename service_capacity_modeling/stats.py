@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Callable
+from typing import Optional
 from typing import Sequence
 from typing import Tuple
 
@@ -82,15 +83,18 @@ def _gamma_dist_from_interval(
 
 
 # This can be expensive, so cache it
-@lru_cache(maxsize=128)
-def _gamma_for_interval(interval: Interval, seed: int = 0xCAFE) -> rv_continuous:
-    return _gamma_dist_from_interval(interval, seed=seed)[1]
+@lru_cache(maxsize=1024)
+def _gamma_for_interval(interval: Interval) -> rv_continuous:
+    return _gamma_dist_from_interval(interval)[1]
 
 
-def gamma_for_interval(interval: Interval, seed: int = 0xCAFE) -> rv_continuous:
-    result = _gamma_for_interval(interval, seed)
-    # Use the new Generator API instead of RandomState for ~20% speedup
-    result.random_state = np.random.default_rng(seed=seed)
+def gamma_for_interval(
+    interval: Interval, seed: Optional[int] = 0xCAFE
+) -> rv_continuous:
+    result = _gamma_for_interval(interval)
+    if seed is not None:
+        # Use the new Generator API instead of RandomState for ~20% speedup
+        result.random_state = np.random.default_rng(seed=seed)
     return result
 
 
@@ -151,24 +155,27 @@ def _beta_dist_from_interval(
 
 
 # This can be expensive, so cache it
-@lru_cache(maxsize=128)
-def _beta_for_interval(interval: Interval, seed: int = 0xCAFE) -> rv_continuous:
-    return _beta_dist_from_interval(interval, seed=seed)[1]
+@lru_cache(maxsize=1024)
+def _beta_for_interval(interval: Interval) -> rv_continuous:
+    return _beta_dist_from_interval(interval)[1]
 
 
-def beta_for_interval(interval: Interval, seed: int = 0xCAFE) -> rv_continuous:
-    result = _beta_for_interval(interval, seed)
-    # Use the new Generator API instead of RandomState for ~20% speedup
-    result.random_state = np.random.default_rng(seed=seed)
+def beta_for_interval(
+    interval: Interval, seed: Optional[int] = 0xCAFE
+) -> rv_continuous:
+    result = _beta_for_interval(interval)
+    if seed is not None:
+        # Use the new Generator API instead of RandomState for ~20% speedup
+        result.random_state = np.random.default_rng(seed=seed)
     return result
 
 
-def dist_for_interval(interval: Interval, seed: int = 0xCAFE) -> rv_continuous:
+def dist_for_interval(
+    interval: Interval, seed: Optional[int] = 0xCAFE
+) -> rv_continuous:
     if interval.model_with == IntervalModel.beta:
-        result = beta_for_interval(interval=interval, seed=seed)
-    else:  # IntervalModel.gamma
-        result = gamma_for_interval(interval=interval, seed=seed)
-    return result
+        return beta_for_interval(interval=interval, seed=seed)
+    return gamma_for_interval(interval=interval, seed=seed)
 
 
 def interval_percentile(
