@@ -17,7 +17,6 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from service_capacity_modeling.hardware import shapes
-from service_capacity_modeling.interface import AVG_ITEM_SIZE_BYTES
 from service_capacity_modeling.interface import Buffer
 from service_capacity_modeling.interface import BufferComponent
 from service_capacity_modeling.interface import BufferIntent
@@ -1043,18 +1042,6 @@ def working_set_from_drive_and_slo(
         read_slo_latency_dist=read_slo_latency_dist,
         target_percentile=target_percentile,
         min_working_set=min_working_set,
-    )
-
-
-def item_count_from_state(
-    estimated_state_size_gib: Interval,
-    estimated_state_item_count: Optional[Interval] = None,
-) -> Interval:
-    if estimated_state_item_count is not None:
-        return estimated_state_item_count
-
-    return certain_int(
-        int(estimated_state_size_gib.mid * 1024 * 1024 * 1024) // AVG_ITEM_SIZE_BYTES
     )
 
 
