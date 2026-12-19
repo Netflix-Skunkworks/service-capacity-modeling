@@ -260,15 +260,12 @@ def model_desires_percentiles(
 
     results = []
     for i in range(len(percentiles)):
-        try:
-            query_pattern = QueryPattern(
-                **{
-                    f: query_pattern_simulation[f][i]
-                    for f in sorted(QueryPattern.model_fields)
-                }
-            )
-        except Exception as exp:
-            raise exp
+        query_pattern = QueryPattern(
+            **{
+                f: query_pattern_simulation[f][i]
+                for f in sorted(QueryPattern.model_fields)
+            }
+        )
         data_shape = DataShape(
             **{f: data_shape_simulation[f][i] for f in sorted(DataShape.model_fields)}
         )
@@ -470,13 +467,6 @@ def _requirements_from_samples(
             for req_type, req_samples in regional_requirements.items()
         ],
     )
-
-
-def _in_allowed(inp: str, allowed: Sequence[str]) -> bool:
-    if not allowed:
-        return True
-    else:
-        return inp in allowed
 
 
 def _resolve_cluster_instances(desires: CapacityDesires) -> None:
@@ -1105,14 +1095,24 @@ class CapacityPlanner:
         )  # Resolve instance refs if current_clusters exists
 
         allowed_platforms: Set[Platform] = set(model.allowed_platforms())
-        allowed_drives: Set[str] = set(drives or [])
+        no_cloud_drives = False
+        allowed_drives: Set[str] = set(drives)
         for drive_name in model.allowed_cloud_drives():
             if drive_name is None:
-                allowed_drives = set()
+                no_cloud_drives = True
                 break
             allowed_drives.add(drive_name)
-        if len(allowed_drives) == 0:
-            allowed_drives.update(hardware.drives.keys())
+
+        if no_cloud_drives and not drives:
+            candidate_drives = [Drive.get_managed_drive()]
+        else:
+            if not allowed_drives:
+                allowed_drives.update(hardware.drives.keys())
+            candidate_drives = [
+                drive
+                for drive in hardware.drives.values()
+                if _allow_drive(drive, drives, lifecycles, allowed_drives)
+            ]
 
         # We should not even bother with shapes that don't meet the minimums
         (
@@ -1134,10 +1134,7 @@ class CapacityPlanner:
                 ):
                     continue
 
-                for drive in hardware.drives.values():
-                    if not _allow_drive(drive, drives, lifecycles, allowed_drives):
-                        continue
-
+                for drive in candidate_drives:
                     yield instance, drive, context
         else:
             instance = Instance.get_managed_instance()
@@ -1178,6 +1175,7 @@ class CapacityPlanner:
             max_results_per_family=max_results_per_family,
             planner_arguments=planner_arguments,
             instance_filters_by_model=instance_filters_by_model,
+            include_sample_refs=False,
         ).plan
 
     # pylint: disable-next=too-many-positional-arguments,too-many-locals
@@ -1216,6 +1214,7 @@ class CapacityPlanner:
             max_results_per_family=max_results_per_family,
             planner_arguments=planner_arguments,
             instance_filters_by_model=instance_filters_by_model,
+            include_sample_refs=True,
         )
         regret_summary_map = summarize_regret_candidates(
             uncertain_result.merged_regret_candidates
@@ -1258,6 +1257,7 @@ class CapacityPlanner:
         max_results_per_family: int = 1,
         planner_arguments: Optional[PlannerArguments] = None,
         instance_filters_by_model: Optional[Dict[str, Optional[Sequence[str]]]] = None,
+        include_sample_refs: bool = False,
     ) -> _UncertainResult:
         extra_model_arguments = dict(extra_model_arguments or {})
         pargs = planner_arguments or PlannerArguments(
@@ -1293,6 +1293,7 @@ class CapacityPlanner:
             extra_model_arguments=extra_model_arguments,
             planner_arguments=pargs,
             instance_filters_by_model=instance_filters_by_model,
+            include_sample_refs=include_sample_refs,
         )
         regret_details_by_model = sample_data.regret_details_by_model
 
@@ -1370,6 +1371,7 @@ class CapacityPlanner:
         extra_model_arguments: Dict[str, Any],
         planner_arguments: PlannerArguments,
         instance_filters_by_model: Optional[Dict[str, Optional[Sequence[str]]]],
+        include_sample_refs: bool = False,
     ) -> _UncertainSampleData:
         base_desires_by_model = dict(
             self._sub_models(
@@ -1387,7 +1389,11 @@ class CapacityPlanner:
         # Sample IDs are derived from the base (undefaulted) desires so composed
         # sub-models share the same ID sequence for positional merges. Labels
         # describe the base sampling distribution, not sub-model resolved values.
-        base_samples = [sample for sample, _ in model_samples(desires, simulations)]
+        base_samples: Optional[List[SampleRef]] = (
+            [sample for sample, _ in model_samples(desires, simulations)]
+            if include_sample_refs
+            else None
+        )
 
         for sub_model, sub_desires in base_desires_by_model.items():
             sample_arguments = self._models[sub_model].uncertain_sample_arguments(
@@ -1401,8 +1407,6 @@ class CapacityPlanner:
             for index, sim_desires in enumerate(
                 model_desires(sub_desires, simulations)
             ):
-                base_sample = base_samples[index]
-                model_sample = _sample_ref_for_desires(sim_desires, index)
                 sim_result = self._plan_certain(
                     model_name=sub_model,
                     region=region,
@@ -1416,18 +1420,24 @@ class CapacityPlanner:
                     planner_arguments=planner_arguments,
                 )
                 excuses_by_model.setdefault(sub_model, []).extend(sim_result.excuses)
-                all_sample_excuses.extend(
-                    SampledExcuse(
-                        source_model=sub_model,
-                        model_sample=model_sample,
-                        excuse=excuse,
+                if include_sample_refs and sim_result.excuses:
+                    model_sample = _sample_ref_for_desires(sim_desires, index)
+                    all_sample_excuses.extend(
+                        SampledExcuse(
+                            source_model=sub_model,
+                            model_sample=model_sample,
+                            excuse=excuse,
+                        )
+                        for excuse in sim_result.excuses
                     )
-                    for excuse in sim_result.excuses
-                )
                 if sim_result.plans:
                     sample_plans_by_model.setdefault(sub_model, []).append(
                         SampledPlan(
-                            sample=base_sample,
+                            sample=(
+                                base_samples[index]
+                                if base_samples is not None
+                                else None
+                            ),
                             desires=sim_desires,
                             plan=sim_result.plans[0],
                             regret_plan=self._models[sub_model].plan_for_regret(

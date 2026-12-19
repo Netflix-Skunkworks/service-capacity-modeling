@@ -621,6 +621,10 @@ class NflxReadOnlyKVCapacityModel(CapacityModel, CostAwareModel):
         return (Platform.amd64, Platform.arm64)
 
     @staticmethod
+    def allowed_cloud_drives() -> Tuple[Optional[str], ...]:
+        return (None,)
+
+    @staticmethod
     def default_buffers() -> Buffers:
         return Buffers(
             desired={

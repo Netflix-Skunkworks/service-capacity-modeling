@@ -9,7 +9,6 @@ from service_capacity_modeling.models.org.netflix.iso_date_math import (
 from service_capacity_modeling.models.org.netflix.iso_date_math import _iso_to_timedelta
 from service_capacity_modeling.models.org.netflix.iso_date_math import iso_to_seconds
 
-DURATION_1H = timedelta(hours=1)
 DURATION_4H = timedelta(hours=4)
 DURATION_6H = timedelta(hours=6)
 DURATION_1D = timedelta(days=1)
@@ -18,7 +17,6 @@ DURATION_14D = timedelta(days=14)
 DURATION_1M = timedelta(days=30)
 DURATION_3M = DURATION_1M * 3
 DURATION_6M = DURATION_1M * 6
-DURATION_9M = DURATION_1M * 9
 DURATION_1Y = timedelta(days=365)
 _4MiB = 4 * 1024 * 1024
 

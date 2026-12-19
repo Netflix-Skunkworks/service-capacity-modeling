@@ -209,6 +209,10 @@ class NflxElasticsearchArguments(BaseModel):
 
 class NflxElasticsearchDataCapacityModel(CapacityModel):
     @staticmethod
+    def allowed_cloud_drives() -> Tuple[Optional[str], ...]:
+        return (None,)
+
+    @staticmethod
     def default_buffers() -> Buffers:
         return Buffers(
             default=Buffer(ratio=1.33),
@@ -396,6 +400,10 @@ class NflxElasticsearchDataCapacityModel(CapacityModel):
 
 class NflxElasticsearchMasterCapacityModel(CapacityModel):
     @staticmethod
+    def allowed_cloud_drives() -> Tuple[Optional[str], ...]:
+        return (None,)
+
+    @staticmethod
     def capacity_plan(
         instance: Instance,
         drive: Drive,
@@ -440,6 +448,10 @@ class NflxElasticsearchMasterCapacityModel(CapacityModel):
 
 
 class NflxElasticsearchSearchCapacityModel(CapacityModel):
+    @staticmethod
+    def allowed_cloud_drives() -> Tuple[Optional[str], ...]:
+        return (None,)
+
     @staticmethod
     def capacity_plan(
         instance: Instance,
