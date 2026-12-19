@@ -12,11 +12,11 @@ Make capacity plans answer one practical question:
 
 > When the primary instance type is unavailable, which other families can run this cluster at the same node count and launch template?
 
-`plan_certain()` continues to return the same primary plans and baseline snapshots. Callers that opt in via `PlannerArguments.alternative_instances` receive an `alternative_instances` list on each opted-in model's main cluster, ordered cheapest first.
+`plan_certain()` returns the same primary plans as before, and for any model that implements `same_cluster_topology_args()`, attaches an `alternative_instances` list (ordered cheapest first) to the plan's main cluster by default.
 
 ## Why did I do it this way?
 
-### Keep the public surface small and opt-in
+### Keep the public surface small, on by default for supported models
 
 ```python
 # service_capacity_modeling/interface.py
@@ -29,7 +29,9 @@ class ClusterCapacity(ExcludeUnsetModel):
 
 # service_capacity_modeling/capacity_planner.py
 class PlannerArguments(ExcludeUnsetModel):
-    alternative_instances: Optional[AlternativeInstanceOptions] = None  # None = disabled
+    alternative_instances: Optional[AlternativeInstanceOptions] = Field(
+        default_factory=AlternativeInstanceOptions
+    )  # None or max_alternatives=0 disables
 
 # service_capacity_modeling/models/__init__.py
 class CapacityModel:
@@ -40,73 +42,71 @@ class CapacityModel:
         return None
 ```
 
-Both callers and models opt in explicitly so existing JSON payloads, latency, and models do not change by surprise:
+- **On by default for callers:** `plan_certain()` computes alternatives automatically whenever a model supports them. Callers can tune limits or disable them with `alternative_instances=None` or `max_alternatives=0`.
+- **Model opt-in:** Models return `None` by default, so unsupported models do no extra work and omit `alternative_instances` from serialized JSON (via `ExcludeUnsetModel`). There is no `families` field because `plan_certain(..., instance_families=...)` already filters allowed families.
 
-- **Caller opt-in:** `PlannerArguments.alternative_instances` defaults to `None` (disabled). Callers that want backup instance types pass `AlternativeInstanceOptions()`.
-- **Model opt-in:** `CapacityModel.same_cluster_topology_args()` returns `None` by default. A model returns no alternatives until its owner implements `same_cluster_topology_args()`.
+### Why attach alternatives per plan instead of falling back to runner-up plans?
 
-`ClusterCapacity` inherits from `ExcludeUnsetModel`, so clusters with no alternatives leave `alternative_instances` unset and omitted from serialized JSON. There is no `families` field on `AlternativeInstanceOptions` because `plan_certain(..., instance_families=...)` already filters the candidate families.
+Top-level plans from `plan_certain()` compare different **cluster shapes** (e.g. 4 larger nodes vs. 8 smaller nodes, or local NVMe vs. EBS). Once you pick a plan, you cannot fall back to plan #2 or #3 if it changes node count or storage type:
 
-### Replan through the model instead of guessing from hardware specs
+- Plan #1: **3× `c6id.4xlarge`** (local NVMe)
+- Plan #2: **6× `m6id.2xlarge`** — different node count (cannot swap into a 3-node cluster without resizing)
+- Plan #3: **3× `r6a.4xlarge` + gp3 EBS** — different storage layout (requires a different launch template)
 
-You cannot tell from a hardware table alone whether one instance family can safely replace another: each datastore has its own memory floors, drive rules, and partition layout.
+To find drop-in backups *within* a chosen shape, we re-run the model on other allowed families while pinning the primary cluster's topology. A candidate qualifies if it:
 
-After `plan_certain()` picks a winning plan, we re-run the model on other allowed families while holding the cluster topology fixed. An instance type qualifies as a backup if it:
-
-- belongs to a different allowed family (within `plan_certain(..., instance_families=...)`),
-- uses the same CPU architecture (x86 stays x86, ARM stays ARM),
+- belongs to a different allowed family (`instance_families`) with the same CPU architecture (x86 stays x86, ARM stays ARM),
 - lands on the exact same node count and attached drives, and
-- costs at most 50% more than the primary cluster (configurable via `max_cost_increase`).
+- costs at most 50% more than the primary cluster (`max_cost_increase`).
 
-We keep the cheapest qualifying size per family (tie-breaking by name), sort them cheapest first, and attach up to `max_alternatives` (default 3) to every cluster of the main `cluster_type`.
+We keep the cheapest qualifying size per family (tie-breaking by name), sort cheapest first, and attach up to `max_alternatives` full `Instance` objects to every cluster of the main `cluster_type`.
 
 #### What `same_cluster_topology_args()` does
 
-`same_cluster_topology_args(cluster)` tells the planner which `extra_model_arguments` pin a candidate replan to the exact topology of `cluster`. The planner overlays those arguments onto the caller's `extra_model_arguments` and calls `model.capacity_plan()` on each candidate instance type.
+`same_cluster_topology_args(cluster)` returns the `extra_model_arguments` that pin a replan to `cluster`'s exact topology; the planner overlays them onto the caller's `extra_model_arguments` and calls `model.capacity_plan()`.
 
-- **Default (`None`):** The model has not opted in; no alternatives are computed.
-- **Count-only models (for example, `NflxCassandraCapacityModel`):** Return `{"required_cluster_size": cluster.count}` to hold the per-zone node count fixed.
-- **Partitioned models (for example, `NflxReadOnlyKVCapacityModel`):** Return node count plus layout keys (`required_cluster_size`, `partitions_per_node`, `replica_count`) so backup instances hold the exact same partition layout.
+- **Default (`None`):** Model has not opted in.
+- **Count-only models (e.g. `NflxCassandraCapacityModel`):** `{"required_cluster_size": cluster.count}`.
+- **Partitioned models (e.g. `NflxReadOnlyKVCapacityModel`):** `required_cluster_size`, `partitions_per_node`, and `replica_count`.
 
 ### Leave uncertain planning untouched
 
-Uncertain `plan()` leaves alternatives unpopulated and raises `ValueError` if `PlannerArguments.alternative_instances` is set.
+Uncertain `plan()` leaves alternatives unpopulated by default, and raises `ValueError` if a caller explicitly passes an enabled `PlannerArguments.alternative_instances`.
 
 ## How would I use the new code?
 
-Pass `PlannerArguments(alternative_instances=AlternativeInstanceOptions())` to `plan_certain(...)`:
+No extra flags are needed for opted-in models (pass `PlannerArguments(alternative_instances=...)` only to tune or disable):
 
 ```python
 plan = planner.plan_certain(
-    model_name="org.netflix.cassandra",
-    region="us-east-1",
-    desires=desires,
-    planner_arguments=PlannerArguments(
-        alternative_instances=AlternativeInstanceOptions()
-    ),
+    model_name="org.netflix.cassandra", region="us-east-1", desires=desires
 )[0]
-
 cluster = plan.candidate_clusters.zonal[0]
 print(cluster.instance.name, "->", [i.name for i in cluster.alternative_instances])
+
+# Disable or tighten limits:
+# planner_arguments=PlannerArguments(alternative_instances=AlternativeInstanceOptions(max_alternatives=2, max_cost_increase=0.25))
 ```
 
 ### Example output
+
+Each entry in `alternative_instances` is a full `Instance` object (including `annual_cost`, `drive`, `net_mbps`, `platforms`, etc. — abbreviated below):
 
 ```json
 {
   "cluster_type": "cassandra",
   "count": 3,
   "annual_cost": 7707.0,
-  "instance": {"name": "c6id.4xlarge", "cpu": 16, "ram_gib": 30.52},
+  "instance": {"name": "c6id.4xlarge", "cpu": 16, "ram_gib": 30.52, "annual_cost": 2569.0, "drive": {"name": "ephem", "size_gib": 950}},
   "attached_drives": [],
   "alternative_instances": [
-    {"name": "m6id.4xlarge", "cpu": 16, "ram_gib": 61.04},
-    {"name": "m6idn.4xlarge", "cpu": 16, "ram_gib": 61.04}
+    {"name": "m6id.4xlarge", "cpu": 16, "ram_gib": 61.04, "annual_cost": 3006.0, "drive": {"name": "ephem", "size_gib": 950}},
+    {"name": "m6idn.4xlarge", "cpu": 16, "ram_gib": 61.04, "annual_cost": 3678.0, "drive": {"name": "ephem", "size_gib": 950}}
   ]
 }
 ```
 
 ## Verification
 
-- End-to-end tests in `tests/test_alternatives.py` covering default opt-in omission, opted-out model omission, read-only KV partition-layout preservation, Cassandra zonal alternatives and `instance_families` filtering, `ValueError` on uncertain `plan()`, and caller-pinned node-count scaling.
-- `mypy`, `pylint`, `black`, and `pytest` with zero baseline snapshot diffs.
+- End-to-end tests in `tests/test_alternatives.py` covering default alternatives on opted-in models, caller disable (`None` / `max_alternatives=0`), opted-out model omission, read-only KV partition-layout preservation, Cassandra zonal alternatives and `instance_families` filtering, `ValueError` on explicit uncertain `plan()`, and caller-pinned node-count scaling.
+- `ruff`, `mypy`, `pylint`, and `pytest` pass, with baseline snapshots unchanged on primary plans and opted-out models and populated with `alternative_instances` on opted-in models.
