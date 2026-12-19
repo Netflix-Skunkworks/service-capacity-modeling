@@ -3,6 +3,7 @@ import logging
 import math
 import random
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any
 from typing import Callable
 from typing import Dict
@@ -17,7 +18,6 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from service_capacity_modeling.hardware import shapes
-from service_capacity_modeling.interface import AVG_ITEM_SIZE_BYTES
 from service_capacity_modeling.interface import Buffer
 from service_capacity_modeling.interface import BufferComponent
 from service_capacity_modeling.interface import BufferIntent
@@ -48,6 +48,7 @@ from service_capacity_modeling.models.headroom_strategy import HeadroomStrategy
 from service_capacity_modeling.models.headroom_strategy import (
     QueuingBasedHeadroomStrategy,
 )
+from service_capacity_modeling.stats import dist_for_interval
 
 logger = logging.getLogger(__name__)
 
@@ -424,7 +425,6 @@ def buffer_for_components(
     """
     expanded_components = _expand_components(components, component_fallbacks)
 
-    desired = {k: v.model_copy() for k, v in buffers.desired.items()}
     if current_capacity:
         if current_capacity.cluster_instance is None:
             cluster_instance = shapes.instance(current_capacity.cluster_instance_name)
@@ -435,9 +435,9 @@ def buffer_for_components(
 
     ratio = 1.0
     sources = {}
-    for name, buffer in desired.items():
+    for name, buffer in buffers.desired.items():
         if expanded_components.intersection(buffer.components):
-            sources[name] = buffer
+            sources[name] = buffer.model_copy()
             ratio = combine_buffer_ratios(ratio, buffer.ratio)
     if not sources:
         ratio = buffers.default.ratio
@@ -1024,9 +1024,23 @@ class WorkingSetEstimator:
 _working_set_estimator = WorkingSetEstimator()
 
 
+@lru_cache(maxsize=1024)
+def _working_set_for_intervals(
+    drive_read_latency_ms: Interval,
+    read_latency_slo_ms: Interval,
+    target_percentile: float = 0.90,
+    min_working_set: float = 0.01,
+) -> Interval:
+    drive_dist = dist_for_interval(drive_read_latency_ms, seed=None)
+    slo_dist = dist_for_interval(read_latency_slo_ms, seed=None)
+    minimum_drive_latency = drive_dist.ppf(target_percentile)
+    required_percent = float(slo_dist.cdf(minimum_drive_latency))
+    return certain_float(max(required_percent, min_working_set))
+
+
 def working_set_from_drive_and_slo(
     # latency distributions of the read SLOs versus the drives
-    # expressed as scipy rv_continuous objects
+    # expressed as scipy rv_continuous objects or frozen Interval objects
     drive_read_latency_dist: Any,
     read_slo_latency_dist: Any,
     estimated_working_set: Optional[Interval] = None,
@@ -1038,47 +1052,21 @@ def working_set_from_drive_and_slo(
     if estimated_working_set is not None:
         return estimated_working_set
 
+    if isinstance(drive_read_latency_dist, Interval) and isinstance(
+        read_slo_latency_dist, Interval
+    ):
+        return _working_set_for_intervals(
+            drive_read_latency_ms=drive_read_latency_dist,
+            read_latency_slo_ms=read_slo_latency_dist,
+            target_percentile=target_percentile,
+            min_working_set=min_working_set,
+        )
+
     return _working_set_estimator.working_set_percent(
         drive_read_latency_dist=drive_read_latency_dist,
         read_slo_latency_dist=read_slo_latency_dist,
         target_percentile=target_percentile,
         min_working_set=min_working_set,
-    )
-
-
-def item_count_from_state(
-    estimated_state_size_gib: Interval,
-    estimated_state_item_count: Optional[Interval] = None,
-) -> Interval:
-    if estimated_state_item_count is not None:
-        return estimated_state_item_count
-
-    return certain_int(
-        int(estimated_state_size_gib.mid * 1024 * 1024 * 1024) // AVG_ITEM_SIZE_BYTES
-    )
-
-
-def _add_optional_float(
-    left: Optional[float], right: Optional[float]
-) -> Optional[float]:
-    if left is None and right is None:
-        return None
-    if left is None:
-        return right
-    if right is None:
-        return left
-    return left + right
-
-
-def _add_interval(left: Interval, right: Interval) -> Interval:
-    return Interval(
-        low=(left.low + right.low),
-        mid=(left.mid + right.mid),
-        high=(left.high + right.high),
-        confidence=min(left.confidence, right.confidence),
-        model_with=left.model_with,
-        minimum_value=_add_optional_float(left.minimum_value, right.minimum_value),
-        maximum_value=_add_optional_float(left.maximum_value, right.maximum_value),
     )
 
 

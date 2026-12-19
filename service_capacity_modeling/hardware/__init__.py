@@ -26,10 +26,6 @@ def load_pricing(pricing: Dict[str, Any]) -> Pricing:
     return Pricing(regions=pricing)
 
 
-def load_hardware(hardware: Dict[str, Any]) -> Hardware:
-    return Hardware(**hardware)
-
-
 def price_hardware(hardware: Hardware, pricing: Pricing) -> GlobalHardware:
     regions: Dict[str, Hardware] = {}
 
@@ -197,25 +193,6 @@ def load_hardware_from_disk(
 
     hardware = reduce(merge_hardware, hw_shapes)
     return price_hardware(hardware=hardware, pricing=pricing)
-
-
-def load_hardware_from_s3(bucket: str, path: str) -> GlobalHardware:
-    try:
-        # boto is a heavy dependency so we only want to take it if
-        # someone will be using it ...
-        try:
-            import boto3
-            import botocore
-        except ImportError:
-            return GlobalHardware(regions={})
-
-        s3 = boto3.resource("s3")
-        obj = s3.Object(bucket, path)
-        data = json.loads(obj.get()["Body"].read().decode("utf-8"))
-        return GlobalHardware(**data)
-    except botocore.exceptions.ClientError as exp:
-        logger.exception(exp)
-        return GlobalHardware(regions={})
 
 
 class HardwareShapes:

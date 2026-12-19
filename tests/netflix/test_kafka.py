@@ -72,6 +72,8 @@ def test_kafka_basic():
             "cluster_type": ClusterType.strong,
             "retention": "PT4H",
         },
+        simulations=16,
+        percentiles=(50,),
     )
 
     lr = plan.least_regret[0]
@@ -106,6 +108,8 @@ def test_kafka_large_scale():
             "cluster_type": ClusterType.strong,
             "retention": "PT4H",
         },
+        simulations=16,
+        percentiles=(50,),
     )
 
     lr = plan.least_regret[0]
@@ -141,6 +145,8 @@ def test_kafka_high_throughput():
             "retention": "PT3H",
         },
         num_results=3,
+        simulations=16,
+        percentiles=(50,),
     )
 
     lr = plan.least_regret[0]
@@ -223,6 +229,8 @@ def test_kafka_high_throughput_ebs():
             "max_local_disk_gib": 125,
         },
         num_results=3,
+        simulations=24,
+        percentiles=(50,),
     )
 
     lr = plan.least_regret[0]
@@ -294,7 +302,7 @@ def test_kafka_model_constraints():
     min_instance_cpu = 16
     # Force to attached drives
     require_attached_disks = True
-    plan = planner.plan(
+    plans = planner.plan_certain(
         model_name="org.netflix.kafka",
         region="us-east-1",
         desires=desires,
@@ -309,14 +317,14 @@ def test_kafka_model_constraints():
     )
     expected_min_zonal_cpu = required_zone_size * min_instance_cpu
 
-    for lr in plan.least_regret:
+    for lr in plans:
         for z in range(3):
             clstr = lr.candidate_clusters.zonal[z]
             assert clstr.instance.drive is None
             assert (clstr.instance.cpu * clstr.count) >= expected_min_zonal_cpu
 
     # force to local disks
-    plan = planner.plan(
+    plans = planner.plan_certain(
         model_name="org.netflix.kafka",
         region="us-east-1",
         desires=desires,
@@ -331,7 +339,7 @@ def test_kafka_model_constraints():
     )
     expected_min_zonal_cpu = required_zone_size * min_instance_cpu
 
-    for lr in plan.least_regret:
+    for lr in plans:
         for z in range(3):
             clstr = lr.candidate_clusters.zonal[z]
             assert clstr.instance.drive is not None

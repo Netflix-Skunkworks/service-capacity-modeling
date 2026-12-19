@@ -126,6 +126,8 @@ def test_uncertain_java_app():
         model_name="org.netflix.stateless-java",
         region="us-east-1",
         desires=uncertain,
+        simulations=16,
+        percentiles=(50,),
     )
     java_least_regret = java_cap_plan.least_regret[0]
     java_result = java_least_regret.candidate_clusters.regional[0]
@@ -138,6 +140,8 @@ def test_uncertain_java_app():
         model_name="org.netflix.key-value",
         region="us-east-1",
         desires=uncertain,
+        simulations=16,
+        percentiles=(50,),
     )
     kv_least_regret = kv_cap_plan.least_regret[0]
     kv_result = kv_least_regret.candidate_clusters.regional[0]
