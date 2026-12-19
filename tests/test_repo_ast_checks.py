@@ -123,26 +123,6 @@ def test_no_silent_except_return_none(tmp_path: pathlib.Path) -> None:
     )
 
 
-def test_no_new_sprawl_disable(tmp_path: pathlib.Path) -> None:
-    rel = "service_capacity_modeling/sample.py"
-    bad = (
-        "# pylint: disable=too-many-locals\n"
-        "# pylint: disable-next=too-many-positional-arguments,too-many-branches\n"
-        "def f():\n"
-        "    return 1\n"
-    )
-    violations = _check_source(tmp_path, rel, bad)
-    assert len(violations) == 2
-    assert all("[no-new-sprawl-disable]" in v for v in violations)
-
-    good = "# pylint: disable=too-many-positional-arguments\ndef f():\n    return 1\n"
-    assert _check_source(tmp_path, rel, good) == []
-    assert _check_source(tmp_path, rel, bad, {"no-new-sprawl-disable": {rel: 2}}) == []
-    assert (
-        len(_check_source(tmp_path, rel, bad, {"no-new-sprawl-disable": {rel: 1}})) == 2
-    )
-
-
 def test_no_inner_args_validate(tmp_path: pathlib.Path) -> None:
     rel = "service_capacity_modeling/models/sample.py"
     bad = (

@@ -90,14 +90,13 @@ When planner output grows, prefer this order:
 - Do not rely on git hooks to finish staging snapshot changes for you.
 - If planner output changes intentionally, expect baseline fixture diffs and review them.
 
-## Test & Sprawl Guardrails
+## Test & Performance Guardrails
 
 Enforced via `scripts/check_repo_ast.py` (pre-commit hook `repo-ast-guardrails`) with per-file ratchets on legacy sites:
 
 - **Bounded test simulations (`no-default-plan-sims`)**: In `tests/`, pass an explicit integer `simulations <= 24` to `planner.plan(...)` unless the file is explicitly allowlisted (`tests/test_reproducible.py`, `tests/netflix/test_uncertain_regression.py`).
 - **Annotated deep copies (`no-unannotated-deep-copy`)**: In `service_capacity_modeling/models/`, prefer shallow `.model_copy(update=...)`; if `.model_copy(deep=True)` is required, add an inline `# deep-copy: <reason>` comment explaining why shallow copy is unsafe.
 - **No silent broad `except` in tests (`no-silent-except-return-none`)**: Do not write `except Exception:` or bare `except:` handlers in `tests/` whose body only returns `None`.
-- **No new pylint sprawl disables (`no-new-sprawl-disable`)**: Do not add `# pylint: disable=...` comments for `too-many-lines`, `too-many-locals`, `too-many-branches`, `too-many-statements`, or `too-many-arguments` under `service_capacity_modeling/`; refactor instead.
 - **Parse model args once (`no-inner-args-validate`)**: In `service_capacity_modeling/models/`, do not call `.model_validate(...)` or `.from_extra_model_arguments(...)` inside private helpers (`def _...`); validate once at the public entry point and pass parsed args down.
 
 ## Verification

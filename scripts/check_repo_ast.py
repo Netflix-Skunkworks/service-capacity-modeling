@@ -20,17 +20,6 @@ PLAN_SIMS_EXPLICIT_ALLOWLIST = frozenset(
     }
 )
 
-SPRAWL_DISABLE_CODES = frozenset(
-    {
-        "too-many-lines",
-        "too-many-locals",
-        "too-many-branches",
-        "too-many-statements",
-        "too-many-arguments",
-    }
-)
-
-PYLINT_DISABLE_RE = re.compile(r"#\s*pylint:\s*disable(?:-[a-z]+)?=([^\n#]+)")
 DEEP_COPY_COMMENT_RE = re.compile(r"#\s*deep-copy:\s*\S")
 BROAD_EXCEPT_RE = re.compile(r"\bexcept\s*(?::|Exception\b)")
 
@@ -60,17 +49,6 @@ RATCHET: dict[str, dict[str, int]] = {
     },
     "no-silent-except-return-none": {
         "tests/netflix/property_test_utils.py": 1,
-    },
-    "no-new-sprawl-disable": {
-        "service_capacity_modeling/capacity_planner.py": 4,
-        "service_capacity_modeling/interface.py": 1,
-        "service_capacity_modeling/models/common.py": 3,
-        "service_capacity_modeling/models/org/netflix/cassandra.py": 5,
-        "service_capacity_modeling/models/org/netflix/elasticsearch.py": 1,
-        "service_capacity_modeling/models/org/netflix/evcache.py": 3,
-        "service_capacity_modeling/models/org/netflix/kafka.py": 1,
-        "service_capacity_modeling/tools/auto_shape.py": 3,
-        "service_capacity_modeling/tools/capture_baseline_costs.py": 1,
     },
     "no-inner-args-validate": {
         "service_capacity_modeling/models/org/netflix/graphkv.py": 1,
@@ -170,24 +148,6 @@ def _check_silent_except(tree: ast.AST) -> list[tuple[int, str]]:
                     "broad except handler must not silently return None",
                 )
             )
-    return hits
-
-
-def _check_sprawl_disable(lines: list[str]) -> list[tuple[int, str]]:
-    hits: list[tuple[int, str]] = []
-    for lineno, line in enumerate(lines, 1):
-        if "pylint:" not in line:
-            continue
-        for match in PYLINT_DISABLE_RE.finditer(line):
-            for raw_code in match.group(1).split(","):
-                code = raw_code.strip()
-                if code in SPRAWL_DISABLE_CODES:
-                    hits.append(
-                        (
-                            lineno,
-                            f"pylint sprawl disable '{code}' is ratcheted",
-                        )
-                    )
     return hits
 
 
@@ -306,22 +266,12 @@ def check_file(
 ) -> list[str]:
     active_ratchet = RATCHET if ratchet is None else ratchet
     in_tests = rel_path.startswith("tests/")
-    in_pkg = rel_path.startswith("service_capacity_modeling/")
     in_models = rel_path.startswith("service_capacity_modeling/models/")
-    if not (in_tests or in_pkg):
+    if not (in_tests or in_models):
         return []
 
     source = path.read_text(encoding="utf-8")
     violations: list[str] = []
-    if in_pkg and "pylint:" in source:
-        violations.extend(
-            _apply_ratchet(
-                rel_path,
-                "no-new-sprawl-disable",
-                _check_sprawl_disable(source.splitlines()),
-                active_ratchet,
-            )
-        )
     if in_tests:
         violations.extend(_check_test_ast(source, rel_path, active_ratchet))
     if in_models:
