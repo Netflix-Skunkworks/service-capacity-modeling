@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 # pylint: disable=too-many-lines
 import functools
-import json
 import math
 from hashlib import blake2b
 from typing import Any
@@ -30,19 +29,13 @@ from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Drive
 from service_capacity_modeling.interface import ExcludeUnsetModel
 from service_capacity_modeling.interface import Excuse
-from service_capacity_modeling.explainability import count_sample_excuses
 from service_capacity_modeling.explainability import deduplicate_excuses
 from service_capacity_modeling.explainability import ExplainedPlans
 from service_capacity_modeling.explainability import ExplainedUncertainPlans
-from service_capacity_modeling.explainability import considered_alternative_summaries
 from service_capacity_modeling.explainability import merge_regret_candidates_positional
-from service_capacity_modeling.explainability import MergedRegretCandidate
 from service_capacity_modeling.explainability import RegretCandidate
 from service_capacity_modeling.explainability import regret_detailed
-from service_capacity_modeling.explainability import SampledExcuse
 from service_capacity_modeling.explainability import SampledPlan
-from service_capacity_modeling.explainability import summaries_for_least_regret
-from service_capacity_modeling.explainability import summarize_regret_candidates
 from service_capacity_modeling.interface import Hardware
 from service_capacity_modeling.interface import Instance
 from service_capacity_modeling.interface import Interval
@@ -56,7 +49,6 @@ from service_capacity_modeling.interface import RegionContext
 from service_capacity_modeling.interface import Requirements
 from service_capacity_modeling.interface import ServiceCapacity
 from service_capacity_modeling.interface import UncertainCapacityPlan
-from service_capacity_modeling.interface import SampleRef
 from service_capacity_modeling.interface import ZoneClusterCapacity
 from service_capacity_modeling.models import CapacityModel
 from service_capacity_modeling.models import ChildDesiresConfig
@@ -95,20 +87,12 @@ class _CertainResult(ExcludeUnsetModel):
     excuses: Sequence[Excuse] = []
 
 
-class _UncertainResult(ExcludeUnsetModel):
-    plan: UncertainCapacityPlan
-    merged_regret_candidates: Sequence[MergedRegretCandidate]
-    all_sample_excuses: Sequence[SampledExcuse]
-    num_results: int
-
-
 class _UncertainSampleData(ExcludeUnsetModel):
     """Per-model accumulators from one uncertain planning pass."""
 
     base_desires_by_model: Dict[str, CapacityDesires]
     regret_details_by_model: Dict[str, Sequence[RegretCandidate]]
     excuses_by_model: Dict[str, List[Excuse]]
-    all_sample_excuses: List[SampledExcuse]
 
 
 def simulate_interval(
@@ -180,47 +164,6 @@ def model_desires(
         d.query_pattern = query_pattern
         d.data_shape = data_shape
         yield d
-
-
-def _sample_ref_for_desires(desires: CapacityDesires, index: int) -> SampleRef:
-    def format_label_value(value: float, suffix: str = "") -> str:
-        value = float(value)
-        abs_value = abs(value)
-        if abs_value >= 1_000_000_000:
-            return f"{value / 1_000_000_000:.1f}B{suffix}"
-        if abs_value >= 1_000_000:
-            return f"{value / 1_000_000:.1f}M{suffix}"
-        if abs_value >= 1_000:
-            return f"{value / 1_000:.1f}k{suffix}"
-        if value.is_integer():
-            return f"{int(value)}{suffix}"
-        return f"{value:.1f}{suffix}"
-
-    payload = json.dumps(
-        desires.model_dump(mode="json"),
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    fingerprint = blake2b(payload.encode(), digest_size=4).hexdigest()
-    reads = desires.query_pattern.estimated_read_per_second.mid
-    writes = desires.query_pattern.estimated_write_per_second.mid
-    state = desires.data_shape.estimated_state_size_gib.mid
-    label = " ".join(
-        (
-            f"reads={format_label_value(reads)}",
-            f"writes={format_label_value(writes)}",
-            f"state={format_label_value(state, 'GiB')}",
-        )
-    )
-    return SampleRef(sample_id=f"s-{index:04d}-{fingerprint}", sample_label=label)
-
-
-def model_samples(
-    desires: CapacityDesires,
-    num_sims: int = 1000,
-) -> Generator[Tuple[SampleRef, CapacityDesires], None, None]:
-    for index, sample_desires in enumerate(model_desires(desires, num_sims)):
-        yield (_sample_ref_for_desires(sample_desires, index), sample_desires)
 
 
 def model_desires_percentiles(
@@ -1175,8 +1118,7 @@ class CapacityPlanner:
             max_results_per_family=max_results_per_family,
             planner_arguments=planner_arguments,
             instance_filters_by_model=instance_filters_by_model,
-            include_sample_refs=False,
-        ).plan
+        )
 
     # pylint: disable-next=too-many-positional-arguments,too-many-locals
     def plan_explained(
@@ -1198,7 +1140,7 @@ class CapacityPlanner:
         instance_filters_by_model: Optional[Dict[str, Optional[Sequence[str]]]] = None,
     ) -> ExplainedUncertainPlans:
         """Like plan() but returns excuses too."""
-        uncertain_result = self._plan_uncertain(
+        uncertain_plan = self._plan_uncertain(
             model_name=model_name,
             region=region,
             desires=desires,
@@ -1214,29 +1156,10 @@ class CapacityPlanner:
             max_results_per_family=max_results_per_family,
             planner_arguments=planner_arguments,
             instance_filters_by_model=instance_filters_by_model,
-            include_sample_refs=True,
         )
-        regret_summary_map = summarize_regret_candidates(
-            uncertain_result.merged_regret_candidates
-        )
-        least_regret_summaries = summaries_for_least_regret(
-            uncertain_result.plan.least_regret, regret_summary_map
-        )
-        considered_alternatives = considered_alternative_summaries(
-            uncertain_result.plan.least_regret,
-            regret_summary_map,
-            uncertain_result.num_results,
-        )
-
-        excuses_by_model = uncertain_result.plan.explanation.excuses_by_model
-        excuse_summary = count_sample_excuses(uncertain_result.all_sample_excuses)
-
         return ExplainedUncertainPlans(
-            plan=uncertain_result.plan,
-            excuses_by_model=excuses_by_model,
-            excuse_summary=excuse_summary,
-            least_regret_summaries=least_regret_summaries,
-            considered_alternatives=considered_alternatives,
+            plan=uncertain_plan,
+            excuses_by_model=uncertain_plan.explanation.excuses_by_model,
         )
 
     # pylint: disable=too-many-locals
@@ -1257,8 +1180,7 @@ class CapacityPlanner:
         max_results_per_family: int = 1,
         planner_arguments: Optional[PlannerArguments] = None,
         instance_filters_by_model: Optional[Dict[str, Optional[Sequence[str]]]] = None,
-        include_sample_refs: bool = False,
-    ) -> _UncertainResult:
+    ) -> UncertainCapacityPlan:
         extra_model_arguments = dict(extra_model_arguments or {})
         pargs = planner_arguments or PlannerArguments(
             max_results_per_family=max_results_per_family
@@ -1293,7 +1215,6 @@ class CapacityPlanner:
             extra_model_arguments=extra_model_arguments,
             planner_arguments=pargs,
             instance_filters_by_model=instance_filters_by_model,
-            include_sample_refs=include_sample_refs,
         )
         regret_details_by_model = sample_data.regret_details_by_model
 
@@ -1320,7 +1241,7 @@ class CapacityPlanner:
             drives=drives,
         )
 
-        uncertain_plan = UncertainCapacityPlan(
+        return UncertainCapacityPlan(
             requirements=_requirements_from_samples(
                 zonal_requirements,
                 regional_requirements,
@@ -1350,13 +1271,6 @@ class CapacityPlanner:
             ),
         )
 
-        return _UncertainResult(
-            plan=uncertain_plan,
-            merged_regret_candidates=merged_regret_candidates,
-            all_sample_excuses=sample_data.all_sample_excuses,
-            num_results=num_results,
-        )
-
     def _collect_uncertain_sample_data(  # pylint: disable=too-many-positional-arguments
         self,
         model_name: str,
@@ -1371,7 +1285,6 @@ class CapacityPlanner:
         extra_model_arguments: Dict[str, Any],
         planner_arguments: PlannerArguments,
         instance_filters_by_model: Optional[Dict[str, Optional[Sequence[str]]]],
-        include_sample_refs: bool = False,
     ) -> _UncertainSampleData:
         base_desires_by_model = dict(
             self._sub_models(
@@ -1384,16 +1297,7 @@ class CapacityPlanner:
         excuses_by_model: Dict[str, List[Excuse]] = {
             model: [] for model in base_desires_by_model
         }
-        all_sample_excuses: List[SampledExcuse] = []
         sample_plans_by_model: Dict[str, List[SampledPlan]] = {}
-        # Sample IDs are derived from the base (undefaulted) desires so composed
-        # sub-models share the same ID sequence for positional merges. Labels
-        # describe the base sampling distribution, not sub-model resolved values.
-        base_samples: Optional[List[SampleRef]] = (
-            [sample for sample, _ in model_samples(desires, simulations)]
-            if include_sample_refs
-            else None
-        )
 
         for sub_model, sub_desires in base_desires_by_model.items():
             sample_arguments = self._models[sub_model].uncertain_sample_arguments(
@@ -1404,9 +1308,7 @@ class CapacityPlanner:
                 instance_families,
                 instance_filters_by_model,
             )
-            for index, sim_desires in enumerate(
-                model_desires(sub_desires, simulations)
-            ):
+            for sim_desires in model_desires(sub_desires, simulations):
                 sim_result = self._plan_certain(
                     model_name=sub_model,
                     region=region,
@@ -1420,24 +1322,9 @@ class CapacityPlanner:
                     planner_arguments=planner_arguments,
                 )
                 excuses_by_model.setdefault(sub_model, []).extend(sim_result.excuses)
-                if include_sample_refs and sim_result.excuses:
-                    model_sample = _sample_ref_for_desires(sim_desires, index)
-                    all_sample_excuses.extend(
-                        SampledExcuse(
-                            source_model=sub_model,
-                            model_sample=model_sample,
-                            excuse=excuse,
-                        )
-                        for excuse in sim_result.excuses
-                    )
                 if sim_result.plans:
                     sample_plans_by_model.setdefault(sub_model, []).append(
                         SampledPlan(
-                            sample=(
-                                base_samples[index]
-                                if base_samples is not None
-                                else None
-                            ),
                             desires=sim_desires,
                             plan=sim_result.plans[0],
                             regret_plan=self._models[sub_model].plan_for_regret(
@@ -1458,7 +1345,6 @@ class CapacityPlanner:
             base_desires_by_model=base_desires_by_model,
             regret_details_by_model=regret_details_by_model,
             excuses_by_model=excuses_by_model,
-            all_sample_excuses=all_sample_excuses,
         )
 
     def _sub_models(

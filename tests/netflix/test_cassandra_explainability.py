@@ -15,11 +15,9 @@ from service_capacity_modeling.explainability import (
 from service_capacity_modeling.interface import (
     Bottleneck,
     CapacityDesires,
-    ExcuseSummary,
     DataShape,
     Excuse,
     QueryPattern,
-    RegretPlanSummary,
     UncertainCapacityPlan,
     certain_float,
     certain_int,
@@ -115,33 +113,6 @@ class TestPlanExplained:
 
     def test_explanation_has_regret_clusters(self, explained_uncertain):
         assert explained_uncertain.plan.explanation.regret_clusters_by_model
-
-    def test_explained_uncertain_has_least_regret_summaries(self, explained_uncertain):
-        assert len(explained_uncertain.least_regret_summaries) == len(
-            explained_uncertain.plan.least_regret
-        )
-        assert all(
-            isinstance(summary, RegretPlanSummary)
-            for summary in explained_uncertain.least_regret_summaries
-        )
-
-    def test_explained_uncertain_has_counted_excuses(self, explained_uncertain):
-        assert explained_uncertain.excuse_summary
-        assert all(
-            isinstance(excuse, ExcuseSummary)
-            for excuse in explained_uncertain.excuse_summary
-        )
-        assert (
-            max(
-                excuse.occurrence_count for excuse in explained_uncertain.excuse_summary
-            )
-            >= 1
-        )
-        assert (
-            max(excuse.sample_count for excuse in explained_uncertain.excuse_summary)
-            >= 1
-        )
-        assert explained_uncertain.excuse_summary[0].example_samples
 
     def test_plan_always_has_excuses(self, explained_uncertain):
         """Excuses are always populated — no explain flag needed."""
