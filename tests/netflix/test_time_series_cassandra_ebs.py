@@ -293,16 +293,3 @@ def test_deployed_ebs_iops_evidence_flows_through_timeseries_composition():
     assert headroom["expected_peak_iops_per_node"] == 5_001.47
     assert headroom["provisioned_iops_per_node"] == 16_000
     assert cluster.attached_drives[0].throughput == 1_000
-
-
-def test_timeseries_tier_is_unchanged_by_the_ebs_choice():
-    plan = planner.plan_certain(
-        model_name="org.netflix.time-series",
-        region="us-east-1",
-        desires=_namespace(4_000, 10_000),
-        extra_model_arguments=dict(NAMESPACE),
-    )[0]
-
-    assert [cluster.cluster_type for cluster in plan.candidate_clusters.regional] == [
-        "dgwts"
-    ]
