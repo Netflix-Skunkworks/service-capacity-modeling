@@ -130,6 +130,7 @@ def test_no_inner_args_validate(tmp_path: pathlib.Path) -> None:
         "    a = Args.model_validate(extra)\n"
         "    b = Args.from_extra_model_arguments(extra)\n"
         "    return a, b\n"
+        "RESULT = _inner({})\n"
     )
     violations = _check_source(tmp_path, rel, bad)
     assert len(violations) == 2
@@ -144,6 +145,75 @@ def test_no_inner_args_validate(tmp_path: pathlib.Path) -> None:
     )
     assert _check_source(tmp_path, rel, good) == []
     assert _check_source(tmp_path, rel, bad, {"no-inner-args-validate": {rel: 2}}) == []
+
+
+def test_no_ignored_drive_without_allowed_cloud_drives(tmp_path: pathlib.Path) -> None:
+    rel = "service_capacity_modeling/models/sample.py"
+    bad = (
+        "class M(CapacityModel):\n"
+        "    @staticmethod\n"
+        "    def capacity_plan(instance, drive, context, desires, extra):\n"
+        "        _ = drive\n"
+        "        return instance\n"
+    )
+    violations = _check_source(tmp_path, rel, bad)
+    assert len(violations) == 1
+    assert "[no-ignored-drive-without-allowed-cloud-drives]" in violations[0]
+
+    good_override = (
+        "class M(CapacityModel):\n"
+        "    @staticmethod\n"
+        "    def capacity_plan(instance, drive, context, desires, extra):\n"
+        "        _ = drive\n"
+        "        return instance\n"
+        "    @staticmethod\n"
+        "    def allowed_cloud_drives():\n"
+        "        return (None,)\n"
+    )
+    good_uses_drive = (
+        "class M(CapacityModel):\n"
+        "    @staticmethod\n"
+        "    def capacity_plan(instance, drive, context, desires, extra):\n"
+        "        return drive.name\n"
+    )
+    good_managed = (
+        "class M(CapacityModel):\n"
+        "    @staticmethod\n"
+        "    def run_hardware_simulation():\n"
+        "        return False\n"
+        "    @staticmethod\n"
+        "    def capacity_plan(instance, drive, context, desires, extra):\n"
+        "        return instance\n"
+    )
+    good_composite = (
+        "class M(CapacityModel):\n"
+        "    @staticmethod\n"
+        "    def capacity_plan(instance, drive, context, desires, extra):\n"
+        "        return None\n"
+    )
+    for src in (good_override, good_uses_drive, good_managed, good_composite):
+        assert _check_source(tmp_path, rel, src) == []
+    assert (
+        _check_source(
+            tmp_path,
+            rel,
+            bad,
+            {"no-ignored-drive-without-allowed-cloud-drives": {rel: 1}},
+        )
+        == []
+    )
+
+
+def test_no_dead_private_helper(tmp_path: pathlib.Path) -> None:
+    rel = "service_capacity_modeling/sample.py"
+    bad = "def _unused():\n    return 1\n"
+    violations = _check_source(tmp_path, rel, bad)
+    assert len(violations) == 1
+    assert "[no-dead-private-helper]" in violations[0]
+
+    good = "def _used():\n    return 1\ndef public():\n    return _used()\n"
+    assert _check_source(tmp_path, rel, good) == []
+    assert _check_source(tmp_path, rel, bad, {"no-dead-private-helper": {rel: 1}}) == []
 
 
 def test_cli_main_exit_codes(tmp_path: pathlib.Path, capsys) -> None:

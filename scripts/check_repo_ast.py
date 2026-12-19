@@ -53,6 +53,13 @@ RATCHET: dict[str, dict[str, int]] = {
     "no-inner-args-validate": {
         "service_capacity_modeling/models/org/netflix/graphkv.py": 1,
     },
+    "no-ignored-drive-without-allowed-cloud-drives": {
+        "service_capacity_modeling/models/org/netflix/valkey.py": 1,
+        "service_capacity_modeling/models/org/netflix/zookeeper.py": 1,
+    },
+    "no-dead-private-helper": {
+        "service_capacity_modeling/models/org/netflix/iso_date_math.py": 2,
+    },
 }
 
 
@@ -229,12 +236,107 @@ def _check_test_ast(
     return violations
 
 
+def _is_discard_assign(stmt: ast.stmt) -> bool:
+    if not isinstance(stmt, ast.Assign):
+        return False
+    return all(
+        (isinstance(t, ast.Name) and t.id == "_")
+        or (
+            isinstance(t, ast.Tuple)
+            and all(isinstance(e, ast.Name) and e.id == "_" for e in t.elts)
+        )
+        for t in stmt.targets
+    )
+
+
+def _body_without_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        return body[1:]
+    return body
+
+
+def _returns_constant(func: ast.FunctionDef, expected: object) -> bool:
+    stmts = _body_without_docstring(func.body)
+    return (
+        len(stmts) == 1
+        and isinstance(stmts[0], ast.Return)
+        and isinstance(stmts[0].value, ast.Constant)
+        and stmts[0].value.value is expected
+    )
+
+
+def _check_ignored_drive(tree: ast.Module) -> list[tuple[int, str]]:
+    hits: list[tuple[int, str]] = []
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef) or node.name == "CapacityModel":
+            continue
+        methods = {n.name: n for n in node.body if isinstance(n, ast.FunctionDef)}
+        cap = methods.get("capacity_plan")
+        if cap is None or "allowed_cloud_drives" in methods:
+            continue
+        rhs = methods.get("run_hardware_simulation")
+        if rhs is not None and _returns_constant(rhs, False):
+            continue
+        if _returns_constant(cap, None):
+            continue
+        arg_names = {a.arg for a in cap.args.args + cap.args.kwonlyargs}
+        if "drive" not in arg_names:
+            continue
+        used = any(
+            isinstance(sub, ast.Name)
+            and sub.id == "drive"
+            and isinstance(sub.ctx, ast.Load)
+            for stmt in _body_without_docstring(cap.body)
+            if not _is_discard_assign(stmt)
+            for sub in ast.walk(stmt)
+        )
+        if not used:
+            hits.append(
+                (
+                    node.lineno,
+                    f"{node.name}.capacity_plan() ignores 'drive'; "
+                    "override allowed_cloud_drives() to return (None,)",
+                )
+            )
+    return hits
+
+
+def _check_dead_private_helper(tree: ast.Module) -> list[tuple[int, str]]:
+    referenced: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            referenced.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            referenced.add(node.attr)
+    hits: list[tuple[int, str]] = []
+    for node in tree.body:
+        if (
+            isinstance(node, ast.FunctionDef)
+            and node.name.startswith("_")
+            and not node.name.startswith("__")
+            and node.name not in referenced
+        ):
+            hits.append(
+                (
+                    node.lineno,
+                    f"private helper '{node.name}' has no references in this module",
+                )
+            )
+    return hits
+
+
 def _check_model_ast(
     source: str, rel_path: str, ratchet: dict[str, dict[str, int]]
 ) -> list[str]:
     check_copy = "model_copy" in source and "deep" in source
     check_val = "model_validate" in source or "from_extra_model_arguments" in source
-    if not (check_copy or check_val):
+    check_drive = "def capacity_plan" in source
+    if not (check_copy or check_val or check_drive):
         return []
     tree = ast.parse(source, filename=rel_path)
     violations: list[str] = []
@@ -256,6 +358,15 @@ def _check_model_ast(
                 ratchet,
             )
         )
+    if check_drive:
+        violations.extend(
+            _apply_ratchet(
+                rel_path,
+                "no-ignored-drive-without-allowed-cloud-drives",
+                _check_ignored_drive(tree),
+                ratchet,
+            )
+        )
     return violations
 
 
@@ -266,8 +377,9 @@ def check_file(
 ) -> list[str]:
     active_ratchet = RATCHET if ratchet is None else ratchet
     in_tests = rel_path.startswith("tests/")
+    in_pkg = rel_path.startswith("service_capacity_modeling/")
     in_models = rel_path.startswith("service_capacity_modeling/models/")
-    if not (in_tests or in_models):
+    if not (in_tests or in_pkg):
         return []
 
     source = path.read_text(encoding="utf-8")
@@ -276,6 +388,16 @@ def check_file(
         violations.extend(_check_test_ast(source, rel_path, active_ratchet))
     if in_models:
         violations.extend(_check_model_ast(source, rel_path, active_ratchet))
+    if in_pkg and "\ndef _" in f"\n{source}":
+        tree = ast.parse(source, filename=rel_path)
+        violations.extend(
+            _apply_ratchet(
+                rel_path,
+                "no-dead-private-helper",
+                _check_dead_private_helper(tree),
+                active_ratchet,
+            )
+        )
     return violations
 
 
