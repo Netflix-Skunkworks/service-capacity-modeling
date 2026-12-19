@@ -98,6 +98,8 @@ Enforced via `scripts/check_repo_ast.py` (pre-commit hook `repo-ast-guardrails`)
 - **Annotated deep copies (`no-unannotated-deep-copy`)**: In `service_capacity_modeling/models/`, prefer shallow `.model_copy(update=...)`; if `.model_copy(deep=True)` is required, add an inline `# deep-copy: <reason>` comment explaining why shallow copy is unsafe.
 - **No silent broad `except` in tests (`no-silent-except-return-none`)**: Do not write `except Exception:` or bare `except:` handlers in `tests/` whose body only returns `None`.
 - **Parse model args once (`no-inner-args-validate`)**: In `service_capacity_modeling/models/`, do not call `.model_validate(...)` or `.from_extra_model_arguments(...)` inside private helpers (`def _...`); validate once at the public entry point and pass parsed args down.
+- **Declare drive-less models (`no-ignored-drive-without-allowed-cloud-drives`)**: Any `CapacityModel` subclass whose `capacity_plan()` ignores `drive` must override `allowed_cloud_drives()` to return `(None,)` so `generate_scenarios()` does not multiply every instance across every cloud drive.
+- **No dead private helpers (`no-dead-private-helper`)**: Module-level `def _...` helpers under `service_capacity_modeling/` must be referenced in the module (if shared across modules, make them public).
 
 ## Verification
 
