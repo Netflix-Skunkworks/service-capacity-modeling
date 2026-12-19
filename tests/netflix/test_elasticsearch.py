@@ -16,6 +16,7 @@ from service_capacity_modeling.interface import CurrentZoneClusterCapacity
 from service_capacity_modeling.interface import DataShape
 from service_capacity_modeling.interface import Interval
 from service_capacity_modeling.interface import QueryPattern
+from service_capacity_modeling.interface import RegionContext
 from service_capacity_modeling.models.org.netflix.elasticsearch import (
     NflxElasticsearchArguments,
 )
@@ -390,7 +391,7 @@ _MEMORY_BOUND_DESIRES = CapacityDesires(
 )
 
 
-def test_es_memory_bound_data_nodes_pick_cheapest_size():
+def test_es_memory_bound_data_nodes_avoid_sizes_above_8xlarge():
     plans = planner.plan_certain(
         model_name="org.netflix.elasticsearch.node",
         region="us-east-1",
@@ -398,15 +399,16 @@ def test_es_memory_bound_data_nodes_pick_cheapest_size():
         instance_families=["r6id"],
     )
 
-    # Plans rank on cost alone, so the largest size that is cheapest wins
-    assert plans[0].rank == 0
+    # r6id.16xlarge costs about 7% less but ranks 20% costlier
     assert {zone.instance.name for zone in plans[0].candidate_clusters.zonal} == {
-        "r6id.16xlarge"
+        "r6id.8xlarge"
     }
 
 
-@pytest.mark.parametrize("instance_name", ["r6id.8xlarge", "r6id.24xlarge"])
-def test_es_data_node_regret_ignores_size(instance_name):
+@pytest.mark.parametrize(
+    "instance_name,penalty", [("r6id.8xlarge", 0), ("r6id.24xlarge", 0.4)]
+)
+def test_es_data_node_regret_penalizes_sizes_above_8xlarge(instance_name, penalty):
     optimal, proposed = (
         planner.plan_certain(
             model_name="org.netflix.elasticsearch.node",
@@ -431,12 +433,20 @@ def test_es_data_node_regret_ignores_size(instance_name):
         if cost_delta >= 0
         else regret_params.spend.under_provision_cost
     )
-    # These plans meet the same disk and memory requirements; only spend differs.
+    # Requirements match; regret includes spend and the large-instance penalty.
     assert regrets == pytest.approx(
         {
             "spend": (abs(cost_delta) * spend_weight) ** regret_params.spend.exponent,
             "disk": 0.0,
             "mem": 0.0,
+            **(
+                {
+                    "large_instance": penalty
+                    * proposed.candidate_clusters.total_annual_cost
+                }
+                if penalty
+                else {}
+            ),
         }
     )
 
@@ -521,6 +531,8 @@ def test_es_current_cluster_requires_positive_node_count(count):
         {"max_cpu_utilization": 0},
         {"max_cpu_utilization": 1.5},
         {"max_disk_utilization": 0},
+        {"large_instance_regret": -0.1},
+        {"min_instance_change_savings": 1},
     ],
 )
 def test_es_rejects_out_of_range_arguments(extra_model_arguments):
@@ -576,3 +588,50 @@ def test_es_current_cluster_ignores_request_rate_estimates():
     # Only the measured CPU and disk size it
     zone = plans[0].candidate_clusters.zonal[0]
     assert zone.count == zone.cluster_params["required_nodes_by_type"]["cpu"] == 12
+
+
+@pytest.mark.parametrize(
+    "instance_name,expected_rank_per_cost",
+    [
+        ("r6id.8xlarge", 1),
+        # Another type has to be 10% cheaper to replace the current one
+        ("r5d.8xlarge", 1 + 1 / 9),
+        # The switching threshold applies to the size-adjusted cost
+        ("r6id.24xlarge", (1 + 0.4) / 0.9),
+    ],
+)
+def test_es_current_cluster_rank_prefers_current_type_and_smaller_nodes(
+    instance_name, expected_rank_per_cost
+):
+    plans = planner.plan_certain(
+        model_name="org.netflix.elasticsearch.node",
+        region="us-east-1",
+        desires=_current_es_desires("r6id.8xlarge", 20, 5, 300),
+        instance_families=[instance_name],
+    )
+
+    assert plans[0].rank == pytest.approx(
+        plans[0].candidate_clusters.total_annual_cost * expected_rank_per_cost
+    )
+
+
+@pytest.mark.parametrize("savings,should_migrate", [(0.09, False), (0.11, True)])
+def test_es_large_nodes_preserve_instance_change_savings(savings, should_migrate):
+    hardware = planner.hardware_shapes.region("us-east-1")
+    current = hardware.instances["r6id.24xlarge"]
+    alternative = hardware.instances["m6id.24xlarge"].model_copy(
+        update={"annual_cost": current.annual_cost * (1 - savings)}
+    )
+    desires = _current_es_desires(current.name, 4, 10, 300)
+    current_plan, alternative_plan = (
+        NflxElasticsearchDataCapacityModel.capacity_plan(
+            instance=instance,
+            drive=hardware.drives["gp3"],
+            context=RegionContext(zones_in_region=hardware.zones_in_region),
+            desires=desires,
+            extra_model_arguments={"required_cluster_size": 4},
+        )
+        for instance in (current, alternative)
+    )
+
+    assert (alternative_plan.rank < current_plan.rank) == should_migrate
