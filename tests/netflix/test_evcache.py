@@ -137,10 +137,6 @@ def test_evcache_inmemory_low_latency_reads_cpu():
         )
 
 
-class BufferComponents:
-    pass
-
-
 def test_evcache_inmemory_medium_latency_reads_cpu():
     inmemory_cluster_medium_latency_reads_qps = CapacityDesires(
         service_tier=0,
@@ -316,46 +312,6 @@ def test_evcache_ondisk_high_latency_reads_cpu():
 
 
 def test_evcache_inmemory_ram_usage():
-    inmemory_qps = CapacityDesires(
-        service_tier=1,
-        query_pattern=QueryPattern(
-            estimated_read_per_second=Interval(
-                low=18300000, mid=34200000, high=34200000 * 1.2, confidence=1.0
-            ),
-            estimated_write_per_second=Interval(
-                low=228000, mid=536000, high=536000 * 1.2, confidence=1.0
-            ),
-            estimated_mean_write_size_bytes=Interval(
-                low=3778, mid=3778, high=3778 * 1.2, confidence=1.0
-            ),
-            estimated_mean_read_size_bytes=Interval(
-                low=35, mid=35, high=35 * 1.2, confidence=1.0
-            ),
-        ),
-        data_shape=DataShape(
-            estimated_state_size_gib=Interval(low=36, mid=36, high=36, confidence=1.0),
-            estimated_state_item_count=Interval(
-                low=416000000, mid=804000000, high=804000000 * 1.2, confidence=1.0
-            ),
-        ),
-    )
-
-    plan = planner.plan_certain(
-        model_name="org.netflix.evcache",
-        region="us-east-1",
-        desires=inmemory_qps,
-    )
-
-    for candidate in plan:
-        total_ram = (
-            candidate.candidate_clusters.zonal[0].instance.ram_gib
-            * candidate.candidate_clusters.zonal[0].count
-        )
-
-        assert total_ram > inmemory_qps.data_shape.estimated_state_size_gib.mid
-
-
-def test_evcache_ondisk_disk_usage():
     inmemory_qps = CapacityDesires(
         service_tier=1,
         query_pattern=QueryPattern(

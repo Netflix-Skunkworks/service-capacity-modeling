@@ -1619,34 +1619,6 @@ class Excuse(ExcludeUnsetModel):
         )
 
 
-class SampleRef(ExcludeUnsetModel):
-    """Stable reference to one sampled input in the uncertain planner."""
-
-    sample_id: str
-    sample_label: str
-
-
-class ExcuseSummary(Excuse):
-    """An excuse plus how often it appeared across simulations."""
-
-    source_model: Optional[str] = None
-    occurrence_count: int = 1
-    sample_count: int = 1
-    example_samples: Sequence[SampleRef] = Field(default_factory=list)
-
-
-class RegretPlanSummary(ExcludeUnsetModel):
-    """Aggregated regret summary for one returned plan shape."""
-
-    plan: CapacityPlan
-    sample_count: int = 1
-    mean_total_regret: float
-    mean_regret_components_by_model: Dict[str, Dict[str, float]] = Field(
-        default_factory=dict
-    )
-    example_samples: Sequence[SampleRef] = Field(default_factory=list)
-
-
 class PlanExplanation(ExcludeUnsetModel):
     regret_params: CapacityRegretParameters
     regret_clusters_by_model: Dict[
@@ -1655,7 +1627,6 @@ class PlanExplanation(ExcludeUnsetModel):
     desires_by_model: Dict[str, CapacityDesires] = {}
     """The base desires actually planned for each model in the composition."""
     excuses_by_model: Dict[str, Sequence[Excuse]] = {}
-    context: Dict[str, Any] = {}
 
 
 class UncertainCapacityPlan(ExcludeUnsetModel):

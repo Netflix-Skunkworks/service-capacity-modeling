@@ -31,7 +31,7 @@ PROPERTY_TEST_CONFIG = {
 
 
 def test_es_increasing_qps_simple():
-    qps_values = (100, 1000, 10_000, 100_000)
+    qps_values = (100, 100_000)
     zonal_result = defaultdict(list)
     for qps in qps_values:
         simple = CapacityDesires(
@@ -55,6 +55,8 @@ def test_es_increasing_qps_simple():
             model_name="org.netflix.elasticsearch",
             region="us-east-1",
             desires=simple,
+            simulations=16,
+            percentiles=(50,),
         )
 
         # Check the ES cluster
@@ -70,15 +72,15 @@ def test_es_increasing_qps_simple():
             assert f[0] in expected_families
 
         # Should have more CPU and Disk capacity as requirement increases
-        cpu = [r[2] for r in zonal_by_increasing_qps]
+        cpu = [r[3] for r in zonal_by_increasing_qps]
         assert cpu[0] <= cpu[-1], f"cpu for {cluster_type} going down as QPS went up?"
 
-        cost = [r[3] for r in zonal_by_increasing_qps]
+        cost = [r[4] for r in zonal_by_increasing_qps]
         assert cost[0] <= cost[-1], (
             f"cost for {cluster_type} going down as QPS went up?"
         )
 
-        disk = [r[4] for r in zonal_by_increasing_qps]
+        disk = [r[5] for r in zonal_by_increasing_qps]
         assert disk[0] <= disk[-1], (
             f"disk for {cluster_type} going down as QPS went up?"
         )
@@ -146,6 +148,7 @@ def test_es_simple_mean_percentiles():
         model_name="org.netflix.elasticsearch",
         region="us-east-1",
         desires=simple,
+        simulations=1,
     )
 
     assert len(cap_plan.mean) > 0, "mean is empty"

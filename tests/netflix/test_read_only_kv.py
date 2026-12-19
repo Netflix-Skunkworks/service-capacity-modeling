@@ -113,6 +113,16 @@ throughput_workload = CapacityDesires(
 )
 
 
+@pytest.fixture(scope="module")
+def large_dataset_moderate_rps_plans():
+    return planner.plan_certain(
+        model_name="org.netflix.read-only-kv",
+        region="us-east-1",
+        desires=large_dataset_moderate_rps,
+        extra_model_arguments={"total_num_partitions": 12},
+    )
+
+
 class TestReadOnlyKVBasicCapacityPlanning:
     """Test basic ReadOnlyKV capacity planning scenarios."""
 
@@ -139,14 +149,9 @@ class TestReadOnlyKVBasicCapacityPlanning:
         assert total_storage is not None
         assert total_storage >= 100, f"Expected >= 100 GiB storage, got {total_storage}"
 
-    def test_large_dataset_moderate_rps(self):
+    def test_large_dataset_moderate_rps(self, large_dataset_moderate_rps_plans):
         """Test ReadOnlyKV with large dataset and moderate RPS."""
-        cap_plan = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={"total_num_partitions": 12},
-        )[0]
+        cap_plan = large_dataset_moderate_rps_plans[0]
 
         result = cap_plan.candidate_clusters.regional[0]
 
@@ -290,20 +295,13 @@ class TestReadOnlyKVLargeInstanceRegret:
 class TestReadOnlyKVStorageTypes:
     """Test ReadOnlyKV storage (local disks only)."""
 
-    def test_uses_local_disks_only(self):
+    def test_uses_local_disks_only(self, large_dataset_moderate_rps_plans):
         """Test that ReadOnlyKV only uses instances with local disks.
 
         EBS/attached disks are not supported because the partition-aware
         algorithm relies on fixed disk capacity to calculate partition placement.
         """
-        cap_plan = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )[0]
+        cap_plan = large_dataset_moderate_rps_plans[0]
 
         result = cap_plan.candidate_clusters.regional[0]
 
@@ -415,19 +413,12 @@ class TestReadOnlyKVClusterConstraints:
 class TestReadOnlyKVCostCalculation:
     """Test ReadOnlyKV cost calculation."""
 
-    def test_cost_calculation(self):
+    def test_cost_calculation(self, large_dataset_moderate_rps_plans):
         """Test that ReadOnlyKV cost is computed correctly.
 
         With local disks only, cost = instance_count * instance_annual_cost.
         """
-        cap_plan = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )[0]
+        cap_plan = large_dataset_moderate_rps_plans[0]
 
         result = cap_plan.candidate_clusters.regional[0]
 
@@ -507,16 +498,9 @@ class TestReadOnlyKVCostCalculation:
 class TestReadOnlyKVMultiplePlans:
     """E2E tests that validate multiple generated plans are reasonable."""
 
-    def test_generates_multiple_valid_plans(self):
+    def test_generates_multiple_valid_plans(self, large_dataset_moderate_rps_plans):
         """Verify we get multiple plans and all meet minimum requirements."""
-        plans = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )
+        plans = large_dataset_moderate_rps_plans
 
         # Should generate multiple plans (at least 2)
         assert len(plans) >= 2, f"Expected >= 2 plans, got {len(plans)}"
@@ -538,16 +522,9 @@ class TestReadOnlyKVMultiplePlans:
                 f"Plan {i} ({result.instance.name}): expected local disk"
             )
 
-    def test_plans_sorted_by_cost(self):
+    def test_plans_sorted_by_cost(self, large_dataset_moderate_rps_plans):
         """Verify plans are sorted by cost (cheapest first)."""
-        plans = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )
+        plans = large_dataset_moderate_rps_plans
 
         assert len(plans) >= 2, "Need at least 2 plans to verify sorting"
 
@@ -556,16 +533,11 @@ class TestReadOnlyKVMultiplePlans:
             f"Plans should be sorted by cost (ascending), got costs: {costs[:5]}"
         )
 
-    def test_different_instance_types_considered(self):
+    def test_different_instance_types_considered(
+        self, large_dataset_moderate_rps_plans
+    ):
         """Verify planner considers multiple instance types."""
-        plans = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )
+        plans = large_dataset_moderate_rps_plans
 
         instance_types = {p.candidate_clusters.regional[0].instance.name for p in plans}
         assert len(instance_types) >= 2, (
@@ -1092,16 +1064,11 @@ class TestReadOnlyKVPartitionAwareAlgorithm:
             f"few large partitions ({few_ppn} per node)"
         )
 
-    def test_cluster_params_contains_all_required_fields(self):
+    def test_cluster_params_contains_all_required_fields(
+        self, large_dataset_moderate_rps_plans
+    ):
         """Test that cluster_params contains all partition-aware algorithm outputs."""
-        plans = planner.plan_certain(
-            model_name="org.netflix.read-only-kv",
-            region="us-east-1",
-            desires=large_dataset_moderate_rps,
-            extra_model_arguments={
-                "total_num_partitions": 12,
-            },
-        )
+        plans = large_dataset_moderate_rps_plans
 
         assert len(plans) > 0
 

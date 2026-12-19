@@ -84,7 +84,6 @@ from service_capacity_modeling.models.utils import is_power_of_2
 from service_capacity_modeling.models.utils import next_doubling
 from service_capacity_modeling.models.utils import next_n
 from service_capacity_modeling.models.utils import next_power_of_2
-from service_capacity_modeling.stats import dist_for_interval
 
 logger = logging.getLogger(__name__)
 
@@ -1154,10 +1153,8 @@ def _estimate_cassandra_cluster_zonal(  # pylint: disable=too-many-positional-ar
     # less fronting RAM.
     ws_drive = instance.drive or drive
     disk_slo_working_set = working_set_from_drive_and_slo(
-        drive_read_latency_dist=dist_for_interval(ws_drive.read_io_latency_ms),
-        read_slo_latency_dist=dist_for_interval(
-            desires.query_pattern.read_latency_slo_ms
-        ),
+        drive_read_latency_dist=ws_drive.read_io_latency_ms,
+        read_slo_latency_dist=desires.query_pattern.read_latency_slo_ms,
         estimated_working_set=desires.data_shape.estimated_working_set_percent,
         # This is about right for a database, a cache probably would want
         # to increase this even more.
@@ -1170,12 +1167,15 @@ def _estimate_cassandra_cluster_zonal(  # pylint: disable=too-many-positional-ar
         # plan adds nodes instead of buying more IOPS or throughput per node.
         # The shared gp3 catalog keeps its 16k IOPS limit for other models;
         # Cassandra's own bound may go up to gp3's 80k per-volume limit.
-        drive = drive.model_copy(deep=True)
-        drive.max_scale_io_per_s = min(
-            max_ebs_iops_per_node, CASSANDRA_GP3_MAX_IOPS_PER_VOLUME
-        )
-        drive.max_scale_throughput = min(
-            max_ebs_throughput_mib_per_s, drive.max_throughput
+        drive = drive.model_copy(
+            update={
+                "max_scale_io_per_s": min(
+                    max_ebs_iops_per_node, CASSANDRA_GP3_MAX_IOPS_PER_VOLUME
+                ),
+                "max_scale_throughput": min(
+                    max_ebs_throughput_mib_per_s, drive.max_throughput
+                ),
+            }
         )
         if (
             min_ebs_iops_per_node > drive.max_scale_io_per_s
@@ -1788,25 +1788,24 @@ def _estimate_cassandra_cluster_zonal(  # pylint: disable=too-many-positional-ar
         )
 
     # Calculate service costs (network + backup)
-    cap_services = NflxCassandraCapacityModel.service_costs(
+    cap_services = _cassandra_service_costs(
         service_type=NflxCassandraCapacityModel.service_name,
         context=context,
         desires=desires,
-        extra_model_arguments={
-            "copies_per_region": copies_per_region,
-            "backup_retention_days": backup_retention_days,
-            "keyspace_topology": keyspace_topology,
-        },
+        copies_per_region=copies_per_region,
+        backup_retention_days=backup_retention_days,
+        keyspace_topology=keyspace_topology,
     )
 
     cluster.cluster_type = NflxCassandraCapacityModel.cluster_type
     zonal_clusters = [cluster] * zones_per_region
     cap_services.extend(
-        NflxCassandraCapacityModel.node_service_costs(
+        _cassandra_node_service_costs(
             service_type=NflxCassandraCapacityModel.service_name,
             context=context,
-            extra_model_arguments={"table_count": table_count},
+            table_count=table_count,
             zonal_clusters=zonal_clusters,
+            cluster_type=NflxCassandraCapacityModel.cluster_type,
         )
     )
 
@@ -2250,6 +2249,255 @@ class NflxCassandraArguments(BaseModel):
         return cls.model_validate(args)
 
 
+def _cassandra_service_costs(  # pylint: disable=too-many-locals
+    service_type: str,
+    context: RegionContext,
+    desires: CapacityDesires,
+    *,
+    copies_per_region: Optional[int],
+    backup_retention_days: Optional[float],
+    keyspace_topology: Optional[CassandraKeyspaceTopology],
+) -> List[ServiceCapacity]:
+    if keyspace_topology is not None:
+        topology = keyspace_topology
+        placements = [
+            placement
+            for placement in topology.placements
+            if topology.planning_region in placement.regions
+        ]
+        if not placements:
+            return [
+                ServiceCapacity(
+                    service_type=f"{service_type}.cost.placements",
+                    annual_cost=0,
+                    service_params={"contract_version": 1, "placement_count": 0},
+                )
+            ]
+
+        services_by_type: Dict[str, ServiceCapacity] = {}
+        blob = context.services.get("blob.standard")
+        charge_backup = (
+            backup_retention_days != 0
+            and desires.data_shape.durability_slo_order.mid >= 1000
+            and blob is not None
+        )
+        backup_daily_write_gib = 0.0
+        backup_placements: List[Dict[str, Any]] = []
+
+        for placement in placements:
+            placement_params = {
+                **placement.model_dump(mode="json"),
+                "replicated_region_count": placement.replicated_region_count,
+            }
+            placement_desires = desires.model_copy(deep=True)
+            placement_desires.query_pattern.estimated_write_per_second = certain_float(
+                placement.write_per_second
+            )
+            placement_desires.data_shape.estimated_state_size_gib = certain_float(
+                placement.logical_state_size_gib
+            )
+            placement_context = context.model_copy(
+                update={"num_regions": placement.replicated_region_count}
+            )
+
+            for service in _cassandra_service_costs(
+                service_type,
+                placement_context,
+                placement_desires,
+                copies_per_region=placement.copies_per_region,
+                backup_retention_days=0,
+                keyspace_topology=None,
+            ):
+                placement_service_params = service.service_params.copy()
+                placement_service_params.pop("num_regions", None)
+                aggregate = services_by_type.setdefault(
+                    service.service_type,
+                    ServiceCapacity(
+                        service_type=service.service_type,
+                        annual_cost=0,
+                        service_params={
+                            "contract_version": 1,
+                            "placement_count": len(placements),
+                            "placements": [],
+                            "write_size_defaulted": service.service_params.get(
+                                "write_size_defaulted", False
+                            ),
+                        },
+                    ),
+                )
+                aggregate.annual_cost += service.annual_cost
+                aggregate.service_params["placements"].append(
+                    {
+                        **placement_params,
+                        "annual_cost": service.annual_cost,
+                        **placement_service_params,
+                    }
+                )
+
+            if charge_backup:
+                wire_write_size = _cassandra_wire_write_size(
+                    placement_desires.query_pattern.estimated_mean_write_size_bytes.mid
+                )
+                daily_write_gib = (
+                    placement.write_per_second * wire_write_size * 86400
+                ) / ((1024**3) * placement.replicated_region_count)
+                backup_daily_write_gib += daily_write_gib
+                backup_placements.append(
+                    {
+                        **placement_params,
+                        "daily_write_gib": round(daily_write_gib, 1),
+                    }
+                )
+
+        if charge_backup:
+            assert blob is not None
+            retention_days = (
+                _DEFAULT_BACKUP_RETENTION_DAYS
+                if backup_retention_days is None
+                else backup_retention_days
+            )
+            # Sizing desires use the fleet maximum; the topology preserves
+            # measured regional skew for snapshot attribution.
+            snapshot_gib = max(
+                1,
+                math.ceil(
+                    topology.physical_state_size_gib_by_region[topology.planning_region]
+                    / context.zones_in_region
+                ),
+            )
+            total_gib = snapshot_gib + backup_daily_write_gib * retention_days
+            backup_type = f"{service_type}.backup.{blob.name}"
+            services_by_type[backup_type] = ServiceCapacity(
+                service_type=backup_type,
+                annual_cost=blob.annual_cost_gib(total_gib),
+                service_params={
+                    "contract_version": 1,
+                    "placement_count": len(placements),
+                    "snapshot_gib": snapshot_gib,
+                    "daily_write_gib": round(backup_daily_write_gib, 1),
+                    "retention_days": retention_days,
+                    "write_size_defaulted": _is_write_size_defaulted(desires),
+                    "placements": backup_placements,
+                },
+            )
+
+        return list(services_by_type.values())
+
+    resolved_copies = _target_rf(desires, copies_per_region)
+
+    # Compute overhead-adjusted wire write size for CRR network cost.
+    # Cassandra mutations carry ~900B fixed overhead plus 1.42x proportional
+    # overhead vs raw app payload. See module-level constants for derivation.
+    current_write_size = desires.query_pattern.estimated_mean_write_size_bytes.mid
+    wire_write_size = _cassandra_wire_write_size(current_write_size)
+    write_size_defaulted = _is_write_size_defaulted(desires)
+
+    # Adjust desires to use wire write size for network cost calculation.
+    # We copy desires rather than modifying the shared function in common.py,
+    # since the overhead is Cassandra-specific (other models use
+    # network_services() with their own wire formats).
+    query_pattern = desires.query_pattern.model_copy(
+        update={"estimated_mean_write_size_bytes": certain_int(wire_write_size)}
+    )
+    adjusted_desires = desires.model_copy(update={"query_pattern": query_pattern})
+
+    services: List[ServiceCapacity] = []
+
+    # TODO(homatthew): Move cost confidence/warning signals to a top-level
+    # field on CapacityPlan (e.g., cost_warnings or cost_metadata). This is
+    # part of a larger explainability feature for the capacity planner —
+    # surfacing which costs are estimated vs measured, which inputs were
+    # defaulted, and how confident the model is in each cost component.
+    # For now, service_params carries the flag per-service.
+    net_services = network_services(
+        service_type, context, adjusted_desires, resolved_copies
+    )
+    for svc in net_services:
+        if svc.service_type == f"{service_type}.net.intra.region":
+            svc.annual_cost /= max(context.num_regions, 1)
+        svc.service_params["write_size_defaulted"] = write_size_defaulted
+    services.extend(net_services)
+
+    if (
+        backup_retention_days != 0
+        and desires.data_shape.durability_slo_order.mid >= 1000
+    ):
+        blob = context.services.get("blob.standard", None)
+        if blob:
+            # Snapshot component: data-at-rest per zone
+            backup_disk_gib = max(
+                1,
+                _get_disk_from_desires(desires, resolved_copies)
+                // context.zones_in_region,
+            )
+
+            # Write-throughput component: backup storage is dominated by
+            # continuous SSTable uploads, not just the data-at-rest snapshot.
+            # Uses overhead-adjusted wire size because SSTables include
+            # full serialized mutations (cell metadata, timestamps, bloom
+            # filter contributions), not just raw app payload.
+            wps = desires.query_pattern.estimated_write_per_second.mid
+            write_region_count = max(context.num_regions, 1)
+            daily_write_gib = (wps * wire_write_size * 86400) / (
+                (1024**3) * write_region_count
+            )
+            retention_days = (
+                _DEFAULT_BACKUP_RETENTION_DAYS
+                if backup_retention_days is None
+                else backup_retention_days
+            )
+
+            # Total = state snapshot + retained write volume
+            backup_total_gib = backup_disk_gib + daily_write_gib * retention_days
+
+            services.append(
+                ServiceCapacity(
+                    service_type=f"{service_type}.backup.{blob.name}",
+                    annual_cost=blob.annual_cost_gib(backup_total_gib),
+                    service_params={
+                        "snapshot_gib": backup_disk_gib,
+                        "daily_write_gib": round(daily_write_gib, 1),
+                        "retention_days": retention_days,
+                        "write_size_defaulted": write_size_defaulted,
+                    },
+                )
+            )
+
+    return services
+
+
+def _cassandra_node_service_costs(
+    service_type: str,
+    context: RegionContext,
+    *,
+    table_count: int,
+    zonal_clusters: Sequence[ClusterCapacity],
+    cluster_type: str,
+) -> List[ServiceCapacity]:
+    # Public pricing lists atlas.series at $0 so the shape survives for a
+    # runtime price override; an unpriced service adds no cost line.
+    atlas = context.services.get("atlas.series")
+    if atlas is None or atlas.annual_cost_per_series == 0:
+        return []
+    node_count = sum(
+        cluster.count
+        for cluster in zonal_clusters
+        if cluster.cluster_type == cluster_type
+    )
+    series_per_node = _ATLAS_SERIES_PER_NODE + table_count * _ATLAS_SERIES_PER_TABLE
+    return [
+        ServiceCapacity(
+            service_type=f"{service_type}.atlas.series",
+            annual_cost=atlas.annual_cost_per_series * node_count * series_per_node,
+            service_params={
+                "node_count": node_count,
+                "table_count": table_count,
+                "series_per_node": series_per_node,
+            },
+        )
+    ]
+
+
 class NflxCassandraCapacityModel(CapacityModel, CostAwareModel):
     service_name = "cassandra"
     cluster_type = "cassandra"
@@ -2306,216 +2554,14 @@ class NflxCassandraCapacityModel(CapacityModel, CostAwareModel):
         backup inclusion and retention; it does not affect network costs.
         """
         args = NflxCassandraArguments.from_extra_model_arguments(extra_model_arguments)
-        if args.keyspace_topology is not None:
-            topology = args.keyspace_topology
-            placements = [
-                placement
-                for placement in topology.placements
-                if topology.planning_region in placement.regions
-            ]
-            if not placements:
-                return [
-                    ServiceCapacity(
-                        service_type=f"{service_type}.cost.placements",
-                        annual_cost=0,
-                        service_params={"contract_version": 1, "placement_count": 0},
-                    )
-                ]
-
-            services_by_type: Dict[str, ServiceCapacity] = {}
-            blob = context.services.get("blob.standard")
-            charge_backup = (
-                args.backup_retention_days != 0
-                and desires.data_shape.durability_slo_order.mid >= 1000
-                and blob is not None
-            )
-            backup_daily_write_gib = 0.0
-            backup_placements: List[Dict[str, Any]] = []
-
-            for placement in placements:
-                placement_params = {
-                    **placement.model_dump(mode="json"),
-                    "replicated_region_count": placement.replicated_region_count,
-                }
-                placement_desires = desires.model_copy(deep=True)
-                placement_desires.query_pattern.estimated_write_per_second = (
-                    certain_float(placement.write_per_second)
-                )
-                placement_desires.data_shape.estimated_state_size_gib = certain_float(
-                    placement.logical_state_size_gib
-                )
-                placement_context = context.model_copy(
-                    update={"num_regions": placement.replicated_region_count}
-                )
-                placement_arguments = dict(extra_model_arguments)
-                placement_arguments.pop("keyspace_topology", None)
-                placement_arguments["copies_per_region"] = placement.copies_per_region
-                placement_arguments["backup_retention_days"] = 0
-
-                for service in NflxCassandraCapacityModel.service_costs(
-                    service_type,
-                    placement_context,
-                    placement_desires,
-                    placement_arguments,
-                ):
-                    placement_service_params = service.service_params.copy()
-                    placement_service_params.pop("num_regions", None)
-                    aggregate = services_by_type.setdefault(
-                        service.service_type,
-                        ServiceCapacity(
-                            service_type=service.service_type,
-                            annual_cost=0,
-                            service_params={
-                                "contract_version": 1,
-                                "placement_count": len(placements),
-                                "placements": [],
-                                "write_size_defaulted": service.service_params.get(
-                                    "write_size_defaulted", False
-                                ),
-                            },
-                        ),
-                    )
-                    aggregate.annual_cost += service.annual_cost
-                    aggregate.service_params["placements"].append(
-                        {
-                            **placement_params,
-                            "annual_cost": service.annual_cost,
-                            **placement_service_params,
-                        }
-                    )
-
-                if charge_backup:
-                    wire_write_size = _cassandra_wire_write_size(
-                        placement_desires.query_pattern.estimated_mean_write_size_bytes.mid
-                    )
-                    daily_write_gib = (
-                        placement.write_per_second * wire_write_size * 86400
-                    ) / ((1024**3) * placement.replicated_region_count)
-                    backup_daily_write_gib += daily_write_gib
-                    backup_placements.append(
-                        {
-                            **placement_params,
-                            "daily_write_gib": round(daily_write_gib, 1),
-                        }
-                    )
-
-            if charge_backup:
-                assert blob is not None
-                retention_days = (
-                    _DEFAULT_BACKUP_RETENTION_DAYS
-                    if args.backup_retention_days is None
-                    else args.backup_retention_days
-                )
-                # Sizing desires use the fleet maximum; the topology preserves
-                # measured regional skew for snapshot attribution.
-                snapshot_gib = max(
-                    1,
-                    math.ceil(
-                        topology.physical_state_size_gib_by_region[
-                            topology.planning_region
-                        ]
-                        / context.zones_in_region
-                    ),
-                )
-                total_gib = snapshot_gib + backup_daily_write_gib * retention_days
-                backup_type = f"{service_type}.backup.{blob.name}"
-                services_by_type[backup_type] = ServiceCapacity(
-                    service_type=backup_type,
-                    annual_cost=blob.annual_cost_gib(total_gib),
-                    service_params={
-                        "contract_version": 1,
-                        "placement_count": len(placements),
-                        "snapshot_gib": snapshot_gib,
-                        "daily_write_gib": round(backup_daily_write_gib, 1),
-                        "retention_days": retention_days,
-                        "write_size_defaulted": _is_write_size_defaulted(desires),
-                        "placements": backup_placements,
-                    },
-                )
-
-            return list(services_by_type.values())
-
-        copies_per_region = _target_rf(desires, args.copies_per_region)
-
-        # Compute overhead-adjusted wire write size for CRR network cost.
-        # Cassandra mutations carry ~900B fixed overhead plus 1.42x proportional
-        # overhead vs raw app payload. See module-level constants for derivation.
-        current_write_size = desires.query_pattern.estimated_mean_write_size_bytes.mid
-        wire_write_size = _cassandra_wire_write_size(current_write_size)
-        write_size_defaulted = _is_write_size_defaulted(desires)
-
-        # Adjust desires to use wire write size for network cost calculation.
-        # We copy desires rather than modifying the shared function in common.py,
-        # since the overhead is Cassandra-specific (other models use
-        # network_services() with their own wire formats).
-        query_pattern = desires.query_pattern.model_copy(
-            update={"estimated_mean_write_size_bytes": certain_int(wire_write_size)}
+        return _cassandra_service_costs(
+            service_type,
+            context,
+            desires,
+            copies_per_region=args.copies_per_region,
+            backup_retention_days=args.backup_retention_days,
+            keyspace_topology=args.keyspace_topology,
         )
-        adjusted_desires = desires.model_copy(update={"query_pattern": query_pattern})
-
-        services: List[ServiceCapacity] = []
-
-        # TODO(homatthew): Move cost confidence/warning signals to a top-level
-        # field on CapacityPlan (e.g., cost_warnings or cost_metadata). This is
-        # part of a larger explainability feature for the capacity planner —
-        # surfacing which costs are estimated vs measured, which inputs were
-        # defaulted, and how confident the model is in each cost component.
-        # For now, service_params carries the flag per-service.
-        net_services = network_services(
-            service_type, context, adjusted_desires, copies_per_region
-        )
-        for svc in net_services:
-            if svc.service_type == f"{service_type}.net.intra.region":
-                svc.annual_cost /= max(context.num_regions, 1)
-            svc.service_params["write_size_defaulted"] = write_size_defaulted
-        services.extend(net_services)
-
-        if (
-            args.backup_retention_days != 0
-            and desires.data_shape.durability_slo_order.mid >= 1000
-        ):
-            blob = context.services.get("blob.standard", None)
-            if blob:
-                # Snapshot component: data-at-rest per zone
-                backup_disk_gib = max(
-                    1,
-                    _get_disk_from_desires(desires, copies_per_region)
-                    // context.zones_in_region,
-                )
-
-                # Write-throughput component: backup storage is dominated by
-                # continuous SSTable uploads, not just the data-at-rest snapshot.
-                # Uses overhead-adjusted wire size because SSTables include
-                # full serialized mutations (cell metadata, timestamps, bloom
-                # filter contributions), not just raw app payload.
-                wps = desires.query_pattern.estimated_write_per_second.mid
-                write_region_count = max(context.num_regions, 1)
-                daily_write_gib = (wps * wire_write_size * 86400) / (
-                    (1024**3) * write_region_count
-                )
-                retention_days = (
-                    _DEFAULT_BACKUP_RETENTION_DAYS
-                    if args.backup_retention_days is None
-                    else args.backup_retention_days
-                )
-
-                # Total = state snapshot + retained write volume
-                backup_total_gib = backup_disk_gib + daily_write_gib * retention_days
-
-                services.append(
-                    ServiceCapacity(
-                        service_type=f"{service_type}.backup.{blob.name}",
-                        annual_cost=blob.annual_cost_gib(backup_total_gib),
-                        service_params={
-                            "snapshot_gib": backup_disk_gib,
-                            "daily_write_gib": round(daily_write_gib, 1),
-                            "retention_days": retention_days,
-                            "write_size_defaulted": write_size_defaulted,
-                        },
-                    )
-                )
-
-        return services
 
     @classmethod
     def node_service_costs(
@@ -2527,31 +2573,20 @@ class NflxCassandraCapacityModel(CapacityModel, CostAwareModel):
         regional_clusters: Sequence[ClusterCapacity] = (),
     ) -> List[ServiceCapacity]:
         """Price this region's Atlas series: nodes x series per node."""
+        _ = regional_clusters
         # Public pricing lists atlas.series at $0 so the shape survives for a
         # runtime price override; an unpriced service adds no cost line.
         atlas = context.services.get("atlas.series")
         if atlas is None or atlas.annual_cost_per_series == 0:
             return []
         args = NflxCassandraArguments.from_extra_model_arguments(extra_model_arguments)
-        node_count = sum(
-            cluster.count
-            for cluster in zonal_clusters
-            if cluster.cluster_type == cls.cluster_type
+        return _cassandra_node_service_costs(
+            service_type,
+            context,
+            table_count=args.table_count,
+            zonal_clusters=zonal_clusters,
+            cluster_type=cls.cluster_type,
         )
-        series_per_node = (
-            _ATLAS_SERIES_PER_NODE + args.table_count * _ATLAS_SERIES_PER_TABLE
-        )
-        return [
-            ServiceCapacity(
-                service_type=f"{service_type}.atlas.series",
-                annual_cost=atlas.annual_cost_per_series * node_count * series_per_node,
-                service_params={
-                    "node_count": node_count,
-                    "table_count": args.table_count,
-                    "series_per_node": series_per_node,
-                },
-            )
-        ]
 
     @staticmethod
     def capacity_plan(
