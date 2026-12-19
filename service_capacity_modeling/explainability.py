@@ -154,7 +154,7 @@ def count_sample_excuses(
 
 
 class SampledPlan(ExcludeUnsetModel):
-    sample: SampleRef
+    sample: Optional[SampleRef] = None
     desires: CapacityDesires
     plan: CapacityPlan
     regret_plan: Optional[CapacityPlan] = None
@@ -163,7 +163,7 @@ class SampledPlan(ExcludeUnsetModel):
 class RegretCandidate(ExcludeUnsetModel):
     """Internal regret record for one candidate sampled from one input."""
 
-    sample: SampleRef
+    sample: Optional[SampleRef] = None
     plan: CapacityPlan
     desires: CapacityDesires
     total_regret: float
@@ -332,7 +332,9 @@ def merge_regret_candidates_positional(
     # Intentional zip: explain the same composed candidates the planner returned.
     for components in zip(*(regret_details_by_model[name] for name in model_names)):
         candidate = MergedRegretCandidate(
-            samples=[detail.sample for detail in components],
+            samples=[
+                detail.sample for detail in components if detail.sample is not None
+            ],
             plan=merge_plan_components([detail.plan for detail in components]),
             total_regret=sum(detail.total_regret for detail in components),
             regret_components_by_model={

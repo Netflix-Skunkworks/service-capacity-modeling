@@ -7,6 +7,7 @@ from service_capacity_modeling.interface import certain_float
 from service_capacity_modeling.interface import certain_int
 from service_capacity_modeling.interface import CurrentClusters
 from service_capacity_modeling.interface import CurrentRegionClusterCapacity
+from service_capacity_modeling.interface import Drive
 from service_capacity_modeling.interface import Lifecycle
 from service_capacity_modeling.interface import Platform
 
@@ -187,3 +188,33 @@ def test_generate_scenarios_current_resources():
     for instance, _, _ in scenarios:
         assert instance.family == "m5"
         assert instance.ram_gib >= 16
+
+
+def test_generate_scenarios_no_cloud_drives():
+    planner = CapacityPlanner()
+
+    model = Mock()
+    model.allowed_platforms.return_value = {Platform.amd64}
+    model.allowed_cloud_drives.return_value = (None,)
+    model.run_hardware_simulation.return_value = True
+
+    desires = CapacityDesires()
+    scenarios = list(
+        planner.generate_scenarios(
+            model, "us-east-1", desires, 3, [Lifecycle.stable], ["m5"], []
+        )
+    )
+
+    assert len(scenarios) > 0
+    instance_names = [instance.name for instance, _, _ in scenarios]
+    assert len(instance_names) == len(set(instance_names))
+    managed_drive = Drive.get_managed_drive()
+    assert all(drive == managed_drive for _, drive, _ in scenarios)
+
+    explicit = list(
+        planner.generate_scenarios(
+            model, "us-east-1", desires, 3, [Lifecycle.stable], ["m5"], ["gp3"]
+        )
+    )
+    assert len(explicit) == len(scenarios)
+    assert all(drive.name == "gp3" for _, drive, _ in explicit)

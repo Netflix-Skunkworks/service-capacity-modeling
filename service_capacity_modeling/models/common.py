@@ -1058,30 +1058,6 @@ def item_count_from_state(
     )
 
 
-def _add_optional_float(
-    left: Optional[float], right: Optional[float]
-) -> Optional[float]:
-    if left is None and right is None:
-        return None
-    if left is None:
-        return right
-    if right is None:
-        return left
-    return left + right
-
-
-def _add_interval(left: Interval, right: Interval) -> Interval:
-    return Interval(
-        low=(left.low + right.low),
-        mid=(left.mid + right.mid),
-        high=(left.high + right.high),
-        confidence=min(left.confidence, right.confidence),
-        model_with=left.model_with,
-        minimum_value=_add_optional_float(left.minimum_value, right.minimum_value),
-        maximum_value=_add_optional_float(left.maximum_value, right.maximum_value),
-    )
-
-
 def _noop_zone(x: ZoneClusterCapacity) -> ZoneClusterCapacity:
     return x
 
