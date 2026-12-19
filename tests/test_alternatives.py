@@ -51,18 +51,21 @@ def _kv_plans(**extra):
         desires=READ_ONLY_KV,
         extra_model_arguments={**READ_ONLY_KV_ARGS, **extra},
         num_results=1000,
-        planner_arguments=PlannerArguments(max_results_per_family=100),
+        planner_arguments=PlannerArguments(
+            max_results_per_family=100, alternative_instances=None
+        ),
     )
 
 
-def test_alternatives_are_opt_in_and_omitted_by_default():
-    default_plan = planner.plan_certain(
+def test_alternatives_can_be_disabled_and_omitted_from_json():
+    none_plan = planner.plan_certain(
         model_name="org.netflix.read-only-kv",
         region="us-east-1",
         desires=READ_ONLY_KV,
         extra_model_arguments=READ_ONLY_KV_ARGS,
+        planner_arguments=PlannerArguments(alternative_instances=None),
     )[0]
-    disabled_plan = planner.plan_certain(
+    zero_plan = planner.plan_certain(
         model_name="org.netflix.read-only-kv",
         region="us-east-1",
         desires=READ_ONLY_KV,
@@ -72,21 +75,18 @@ def test_alternatives_are_opt_in_and_omitted_by_default():
         ),
     )[0]
 
-    for plan in (default_plan, disabled_plan):
+    for plan in (none_plan, zero_plan):
         cluster = plan.candidate_clusters.regional[0]
         assert not cluster.alternative_instances
         assert "alternative_instances" not in cluster.model_dump()
 
 
-def test_read_only_kv_alternatives_run_the_same_partition_layout():
+def test_read_only_kv_alternatives_enabled_by_default_and_preserve_layout():
     plan = planner.plan_certain(
         model_name="org.netflix.read-only-kv",
         region="us-east-1",
         desires=READ_ONLY_KV,
         extra_model_arguments=READ_ONLY_KV_ARGS,
-        planner_arguments=PlannerArguments(
-            alternative_instances=AlternativeInstanceOptions()
-        ),
     )[0]
     main = plan.candidate_clusters.regional[0]
     layout = [main.cluster_params[k] for k in LAYOUT]
@@ -105,13 +105,11 @@ def test_read_only_kv_alternatives_run_the_same_partition_layout():
         assert [cluster.cluster_params[k] for k in LAYOUT] == layout
 
 
-def test_other_models_get_alternatives_at_the_same_count():
-    opts = PlannerArguments(alternative_instances=AlternativeInstanceOptions())
+def test_cassandra_alternatives_enabled_by_default_and_respect_family_filter():
     plan = planner.plan_certain(
         model_name="org.netflix.cassandra",
         region="us-east-1",
         desires=CASSANDRA,
-        planner_arguments=opts,
     )[0]
     zones = plan.candidate_clusters.zonal
     primary = zones[0]
@@ -128,19 +126,15 @@ def test_other_models_get_alternatives_at_the_same_count():
         region="us-east-1",
         desires=CASSANDRA,
         instance_families=allowed,
-        planner_arguments=opts,
     )[0].candidate_clusters.zonal[0]
     assert [a.family for a in only.alternative_instances] == [families[-1]]
 
 
-def test_opted_out_model_returns_no_alternatives():
+def test_opted_out_model_returns_no_alternatives_by_default():
     plan = planner.plan_certain(
         model_name="org.netflix.evcache",
         region="us-east-1",
         desires=CASSANDRA,
-        planner_arguments=PlannerArguments(
-            alternative_instances=AlternativeInstanceOptions()
-        ),
     )[0]
 
     for cluster in plan.candidate_clusters.zonal:
@@ -149,11 +143,22 @@ def test_opted_out_model_returns_no_alternatives():
 
 
 def test_alternatives_are_certain_planning_only():
+    uncertain = planner.plan(
+        model_name="org.netflix.cassandra",
+        region="us-east-1",
+        desires=CASSANDRA,
+        simulations=4,
+    )
+    for cluster in uncertain.least_regret[0].candidate_clusters.zonal:
+        assert not cluster.alternative_instances
+        assert "alternative_instances" not in cluster.model_dump()
+
     with pytest.raises(ValueError, match="certain planning only"):
         planner.plan(
             model_name="org.netflix.cassandra",
             region="us-east-1",
             desires=CASSANDRA,
+            simulations=4,
             planner_arguments=PlannerArguments(
                 alternative_instances=AlternativeInstanceOptions()
             ),

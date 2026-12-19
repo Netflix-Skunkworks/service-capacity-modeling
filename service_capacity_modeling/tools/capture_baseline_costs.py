@@ -27,11 +27,9 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
-from service_capacity_modeling.capacity_planner import PlannerArguments
 from service_capacity_modeling.capacity_planner import planner
 from service_capacity_modeling.interface import (
     AccessConsistency,
-    AlternativeInstanceOptions,
     Buffer,
     BufferComponent,
     BufferIntent,
@@ -417,9 +415,6 @@ def capture_costs(
             desires=desires,
             num_results=1,
             extra_model_arguments=extra_args or {},
-            planner_arguments=PlannerArguments(
-                alternative_instances=AlternativeInstanceOptions()
-            ),
         )
 
         if not cap_plans:

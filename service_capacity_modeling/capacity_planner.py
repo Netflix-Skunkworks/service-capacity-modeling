@@ -81,10 +81,12 @@ class PlannerArguments(ExcludeUnsetModel):
         "(e.g., 8×xlarge vs 2×4xlarge).",
     )
     alternative_instances: Optional[AlternativeInstanceOptions] = Field(
-        default=None,
-        description="Opt-in options to pick alternative instance types that "
-        "can run each plan's main cluster at the same node count and layout. "
-        "Disabled when None; supported for certain planning only.",
+        default_factory=AlternativeInstanceOptions,
+        description="Options to pick alternative instance types that can run "
+        "each plan's main cluster at the same node count and layout. Enabled "
+        "by default for models that implement same_cluster_topology_args(); "
+        "set to None or max_alternatives=0 to disable. Supported for certain "
+        "planning only.",
     )
 
 
@@ -113,6 +115,7 @@ def _replanned_alternatives(  # pylint: disable=too-many-positional-arguments
     desires: CapacityDesires,
     extra_model_arguments: Dict[str, Any],
     scenarios: Sequence[Tuple[Instance, Drive, RegionContext]],
+    max_cost: float,
 ) -> List[Tuple[Instance, float]]:
     """Other instance types that run ``main`` with their cluster cost, found
     by planning each type again with ``model.same_cluster_topology_args(main)``.
@@ -126,12 +129,17 @@ def _replanned_alternatives(  # pylint: disable=too-many-positional-arguments
         return []
     pinned_args = {**extra_model_arguments, **topology_args}
     drives = _drive_shapes(main)
+    drive_names = {name for name, _ in drives}
     platforms = tuple(main.instance.platforms)
     found: List[Tuple[Instance, float]] = []
     for instance, drive, context in scenarios:
         if instance.family == main.instance.family:
             continue
         if tuple(instance.platforms) != platforms:
+            continue
+        if instance.annual_cost * main.count > max_cost:
+            continue
+        if drive_names and drive.name not in drive_names:
             continue
         plan = model.capacity_plan(
             instance=instance,
@@ -188,8 +196,9 @@ def _with_alternatives(  # pylint: disable=too-many-positional-arguments
     main = _main_cluster(plan)
     if main is None or options.max_alternatives <= 0:
         return plan
+    max_cost = main.annual_cost * (1 + options.max_cost_increase)
     found = _replanned_alternatives(
-        model, main, desires, extra_model_arguments, scenarios
+        model, main, desires, extra_model_arguments, scenarios, max_cost
     )
     alternatives = _choose_alternatives(main, found, options)
     if not alternatives:
@@ -755,6 +764,7 @@ class CapacityPlanner:
                     lifecycles=lifecycles,
                     instance_families=percentile_sub_instance_families,
                     drives=drives,
+                    planner_arguments=PlannerArguments(alternative_instances=None),
                 )
                 if percentile_sub_result.plans:
                     percentile_plan.append(percentile_sub_result.plans)
@@ -798,6 +808,7 @@ class CapacityPlanner:
                 lifecycles=lifecycles,
                 instance_families=mean_sub_instance_families,
                 drives=drives,
+                planner_arguments=PlannerArguments(alternative_instances=None),
             )
             if mean_sub_result.plans:
                 mean_plans.append(mean_sub_result.plans)
@@ -1331,8 +1342,13 @@ class CapacityPlanner:
         pargs = planner_arguments or PlannerArguments(
             max_results_per_family=max_results_per_family
         )
-        if pargs.alternative_instances is not None:
+        if (
+            "alternative_instances" in pargs.model_fields_set
+            and pargs.alternative_instances is not None
+            and pargs.alternative_instances.max_alternatives > 0
+        ):
             raise ValueError("alternative_instances supports certain planning only")
+        uncertain_pargs = pargs.model_copy(update={"alternative_instances": None})
 
         if not all(0 <= p <= 100 for p in percentiles):
             raise ValueError("percentiles must be an integer in the range [0, 100]")
@@ -1361,7 +1377,7 @@ class CapacityPlanner:
             drives=drives,
             regret_params=regret_params,
             extra_model_arguments=extra_model_arguments,
-            planner_arguments=pargs,
+            planner_arguments=uncertain_pargs,
             instance_filters_by_model=instance_filters_by_model,
         )
         regret_details_by_model = sample_data.regret_details_by_model
