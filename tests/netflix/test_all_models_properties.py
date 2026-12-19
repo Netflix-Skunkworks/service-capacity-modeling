@@ -27,21 +27,6 @@ from tests.netflix.property_test_utils import plan_summary
 # Note: Model parametrization is now handled dynamically by pytest_generate_tests()
 # in conftest.py based on registered model configurations
 
-_PROFILE_EXAMPLES = {
-    "default": {
-        "determinism": 3,
-        "feasibility": 5,
-        "cost": 5,
-        "tier": 5,
-    },
-    "thorough": {
-        "determinism": 10,
-        "feasibility": 20,
-        "cost": 15,
-        "tier": 15,
-    },
-}
-
 settings.register_profile(
     "default",
     max_examples=5,
@@ -50,13 +35,11 @@ settings.register_profile(
 )
 settings.register_profile(
     "thorough",
-    max_examples=20,
+    max_examples=15,
     deadline=20000,
     suppress_health_check=[HealthCheck.filter_too_much],
 )
-_HYPOTHESIS_PROFILE = os.getenv("HYPOTHESIS_PROFILE", "default")
-settings.load_profile(_HYPOTHESIS_PROFILE)
-_EXAMPLES = _PROFILE_EXAMPLES.get(_HYPOTHESIS_PROFILE, _PROFILE_EXAMPLES["default"])
+settings.load_profile(os.getenv("HYPOTHESIS_PROFILE", "default"))
 
 
 # ============================================================================
@@ -64,11 +47,6 @@ _EXAMPLES = _PROFILE_EXAMPLES.get(_HYPOTHESIS_PROFILE, _PROFILE_EXAMPLES["defaul
 # ============================================================================
 
 
-@settings(
-    max_examples=_EXAMPLES["determinism"],
-    deadline=15000,
-    suppress_health_check=[HealthCheck.filter_too_much],  # Some models are restrictive
-)
 @given(data=st.data())
 def test_all_models_are_deterministic(model_name, data):
     """
@@ -101,11 +79,6 @@ def test_all_models_are_deterministic(model_name, data):
 # ============================================================================
 
 
-@settings(
-    max_examples=_EXAMPLES["feasibility"],
-    deadline=15000,
-    suppress_health_check=[HealthCheck.filter_too_much],  # Some models are restrictive
-)
 @given(data=st.data())
 def test_all_models_produce_valid_plans(model_name, data):
     """
@@ -168,11 +141,6 @@ def test_all_models_produce_valid_plans(model_name, data):
 # ============================================================================
 
 
-@settings(
-    max_examples=_EXAMPLES["cost"],
-    deadline=20000,
-    suppress_health_check=[HealthCheck.filter_too_much],
-)
 @given(data=st.data())
 def test_all_models_scale_cost_with_qps(model_name, data):
     """
@@ -269,11 +237,6 @@ def test_all_models_scale_cost_with_qps(model_name, data):
 # ============================================================================
 
 
-@settings(
-    max_examples=_EXAMPLES["tier"],
-    deadline=20000,
-    suppress_health_check=[HealthCheck.filter_too_much],
-)
 @given(data=st.data())
 # pylint: disable=too-many-locals
 def test_all_models_tier_capacity_relationship(model_name, data):
