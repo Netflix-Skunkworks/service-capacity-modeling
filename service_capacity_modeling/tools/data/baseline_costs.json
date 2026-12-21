@@ -1912,6 +1912,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 885,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 12,
@@ -1933,6 +1936,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 885,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 12,
@@ -1954,6 +1960,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 885,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 12,
@@ -2031,6 +2040,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 15,
@@ -2052,6 +2064,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 15,
@@ -2073,6 +2088,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 17,
             "cpu": 15,
@@ -2269,6 +2287,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 20,
             "cpu": 20,
@@ -2290,6 +2311,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 20,
             "cpu": 20,
@@ -2311,6 +2335,9 @@
         "cluster_params": {
           "effective_disk_per_node_gib": 873,
           "elasticsearch.copies": 3,
+          "rank_penalties": {
+            "instance_change": 0.11111111111111112
+          },
           "required_nodes_by_type": {
             "cluster_size": 20,
             "cpu": 20,
@@ -2336,7 +2363,7 @@
   },
   {
     "annual_costs": {
-      "elasticsearch-data.zonal-clusters": 248314.32,
+      "elasticsearch-data.zonal-clusters": 268731.0,
       "elasticsearch-master.zonal-clusters": 2352.99,
       "elasticsearch-search.zonal-clusters": 2352.99
     },
@@ -2384,74 +2411,74 @@
         "instance": "r6a.xlarge"
       },
       {
-        "annual_cost": 82771.44,
+        "annual_cost": 89577.0,
         "cluster_params": {
-          "effective_disk_per_node_gib": 4657,
+          "effective_disk_per_node_gib": 1746,
           "elasticsearch.copies": 3,
           "required_nodes_by_type": {
-            "cluster_size": 24,
-            "cpu": 24,
-            "disk_capacity": 14,
+            "cluster_size": 37,
+            "cpu": 25,
+            "disk_capacity": 37,
             "disk_iops": 0,
             "memory": 0,
-            "min_count": 14,
+            "min_count": 37,
             "network": 0
           },
-          "resource_bottleneck": "cpu"
+          "resource_bottleneck": "disk_capacity"
         },
         "cluster_type": "elasticsearch-data",
-        "count": 24,
+        "count": 37,
         "deployment": "zonal",
-        "instance": "i7ie.2xlarge"
+        "instance": "i4i.2xlarge"
       },
       {
-        "annual_cost": 82771.44,
+        "annual_cost": 89577.0,
         "cluster_params": {
-          "effective_disk_per_node_gib": 4657,
+          "effective_disk_per_node_gib": 1746,
           "elasticsearch.copies": 3,
           "required_nodes_by_type": {
-            "cluster_size": 24,
-            "cpu": 24,
-            "disk_capacity": 14,
+            "cluster_size": 37,
+            "cpu": 25,
+            "disk_capacity": 37,
             "disk_iops": 0,
             "memory": 0,
-            "min_count": 14,
+            "min_count": 37,
             "network": 0
           },
-          "resource_bottleneck": "cpu"
+          "resource_bottleneck": "disk_capacity"
         },
         "cluster_type": "elasticsearch-data",
-        "count": 24,
+        "count": 37,
         "deployment": "zonal",
-        "instance": "i7ie.2xlarge"
+        "instance": "i4i.2xlarge"
       },
       {
-        "annual_cost": 82771.44,
+        "annual_cost": 89577.0,
         "cluster_params": {
-          "effective_disk_per_node_gib": 4657,
+          "effective_disk_per_node_gib": 1746,
           "elasticsearch.copies": 3,
           "required_nodes_by_type": {
-            "cluster_size": 24,
-            "cpu": 24,
-            "disk_capacity": 14,
+            "cluster_size": 37,
+            "cpu": 25,
+            "disk_capacity": 37,
             "disk_iops": 0,
             "memory": 0,
-            "min_count": 14,
+            "min_count": 37,
             "network": 0
           },
-          "resource_bottleneck": "cpu"
+          "resource_bottleneck": "disk_capacity"
         },
         "cluster_type": "elasticsearch-data",
-        "count": 24,
+        "count": 37,
         "deployment": "zonal",
-        "instance": "i7ie.2xlarge"
+        "instance": "i4i.2xlarge"
       }
     ],
     "model": "org.netflix.elasticsearch",
     "region": "us-east-1",
     "scenario": "elasticsearch_existing_over_zone_cap",
     "service_tier": 1,
-    "total_annual_cost": 253020.3
+    "total_annual_cost": 273436.98
   },
   {
     "annual_costs": {
