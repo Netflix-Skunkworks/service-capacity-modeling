@@ -927,9 +927,9 @@ class CapacityPlanner:
             excuses_by_model=excuses_by_model,
         )
 
-    # pylint: disable-next=too-many-positional-arguments,too-many-locals
     def _plan_certain(
         self,
+        *,
         model_name: str,
         region: str,
         desires: CapacityDesires,
@@ -944,18 +944,22 @@ class CapacityPlanner:
         extra_model_arguments = extra_model_arguments or {}
         pargs = planner_arguments or PlannerArguments()
         model = self._models[model_name]
-        alt_options = pargs.alternative_instances
-        want_alternatives = alt_options is not None and alt_options.max_alternatives > 0
+        scenarios = list(
+            self.generate_scenarios(
+                model,
+                region,
+                desires,
+                num_regions,
+                lifecycles,
+                instance_families,
+                drives,
+            )
+        )
 
         plans: List[CapacityPlan] = []
         excuses: List[Excuse] = []
-        scenarios: List[Tuple[Instance, Drive, RegionContext]] = []
         current_inst = current_instance_name(desires)
-        for instance, drive, context in self.generate_scenarios(
-            model, region, desires, num_regions, lifecycles, instance_families, drives
-        ):
-            if want_alternatives:
-                scenarios.append((instance, drive, context))
+        for instance, drive, context in scenarios:
             match model.capacity_plan(
                 instance=instance,
                 drive=drive,
@@ -977,22 +981,27 @@ class CapacityPlanner:
         plans.sort(key=lambda p: (p.rank, p.candidate_clusters.total_annual_cost))
 
         num_results = num_results or self._default_num_results
-        kept = reduce_by_family(
-            plans, max_results_per_family=pargs.max_results_per_family
-        )[:num_results]
-        if want_alternatives and alt_options is not None:
-            kept = [
+        plans = list(
+            reduce_by_family(
+                plans, max_results_per_family=pargs.max_results_per_family
+            )[:num_results]
+        )
+        if (
+            pargs.alternative_instances is not None
+            and pargs.alternative_instances.max_alternatives > 0
+        ):
+            plans = [
                 _with_alternatives(
                     model,
                     plan,
                     desires,
                     extra_model_arguments,
                     scenarios,
-                    alt_options,
+                    pargs.alternative_instances,
                 )
-                for plan in kept
+                for plan in plans
             ]
-        return _CertainResult(plans=kept, excuses=excuses)
+        return _CertainResult(plans=plans, excuses=excuses)
 
     def _get_model_costs(
         self,
