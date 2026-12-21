@@ -944,7 +944,7 @@ class CapacityPlanner:
         extra_model_arguments = extra_model_arguments or {}
         pargs = planner_arguments or PlannerArguments()
         model = self._models[model_name]
-        scenarios = list(
+        scenarios = tuple(
             self.generate_scenarios(
                 model,
                 region,
