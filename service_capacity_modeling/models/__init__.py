@@ -228,7 +228,22 @@ class CapacityModel:
               of how much CPU/RAM/disk etc ... that is required and
         """
         # quiet pylint
-        (_, _, _, _, _) = (instance, drive, context, desires, extra_model_arguments)
+        _, _, _, _, _ = (instance, drive, context, desires, extra_model_arguments)
+        return None
+
+    @staticmethod
+    def same_cluster_topology_args(
+        cluster: ClusterCapacity,
+    ) -> Optional[Dict[str, Any]]:
+        """The extra_model_arguments that force this model to plan
+        ``cluster``'s node count and topology on any other instance type, or
+        ``None`` if this model has not opted in to alternative instances.
+
+        Models opt in by returning the arguments that pin their topology (for
+        example, ``{"required_cluster_size": cluster.count}`` for zonal
+        models, or node count plus partition layout for read-only KV).
+        """
+        _ = cluster
         return None
 
     @staticmethod
@@ -413,7 +428,7 @@ class CapacityModel:
         Often used for dependencies.
         """
         # quiet pylint
-        (_, _) = user_desires, extra_model_arguments
+        _, _ = user_desires, extra_model_arguments
         return tuple()
 
     @staticmethod
