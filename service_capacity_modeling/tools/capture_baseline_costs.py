@@ -951,9 +951,10 @@ scenarios.extend(
 )
 
 # Existing Elasticsearch clusters as callers describe them for a resize: the
-# entered data size plus each zone's data-node shape, peak busy CPU and disk
-# used per node. Measured disk is already compressed and holds every copy, so
-# compression is 1 and the three default copies fill the measured disk.
+# entered data size plus each zone's data-node shape, p99 busy CPU and its
+# fullest node's peak disk used. Measured disk is already compressed and holds
+# every copy, so compression is 1 and the three default copies fill the
+# measured disk.
 scenarios.extend(
     [
         (
