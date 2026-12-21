@@ -8,7 +8,6 @@ from typing import Callable
 from typing import cast
 from typing import Dict
 from typing import Generator
-from typing import Iterable
 from typing import List
 from typing import Optional
 from typing import Sequence
@@ -115,31 +114,45 @@ def _replanned_alternatives(  # pylint: disable=too-many-positional-arguments
     desires: CapacityDesires,
     extra_model_arguments: Dict[str, Any],
     scenarios: Sequence[Tuple[Instance, Drive, RegionContext]],
-    max_cost: float,
-) -> List[Tuple[Instance, float]]:
+    options: AlternativeInstanceOptions,
+) -> List[Instance]:
     """Other instance types that run ``main`` with their cluster cost, found
     by planning each type again with ``model.same_cluster_topology_args(main)``.
 
     Some models treat those arguments as a floor or ignore them, so a type
     qualifies only when its plan lands on exactly ``main``'s node count with
     the same CPU architecture and attached drives.
+
+    Scenarios are sorted by ascending ``instance.annual_cost`` so we can prune
+    any candidate whose instance-only cost already exceeds its family's best
+    match or the current ``max_alternatives``-th cheapest winner.
     """
     topology_args = model.same_cluster_topology_args(main)
-    if topology_args is None:
+    if topology_args is None or options.max_alternatives <= 0:
         return []
     pinned_args = {**extra_model_arguments, **topology_args}
     drives = _drive_shapes(main)
     drive_names = {name for name, _ in drives}
     platforms = tuple(main.instance.platforms)
-    found: List[Tuple[Instance, float]] = []
-    for instance, drive, context in scenarios:
-        if instance.family == main.instance.family:
-            continue
-        if tuple(instance.platforms) != platforms:
-            continue
-        if instance.annual_cost * main.count > max_cost:
-            continue
-        if drive_names and drive.name not in drive_names:
+    cutoff_cost = main.annual_cost * (1 + options.max_cost_increase)
+
+    candidates = [
+        (instance, drive, context)
+        for instance, drive, context in scenarios
+        if instance.family != main.instance.family
+        and tuple(instance.platforms) == platforms
+        and instance.annual_cost * main.count <= cutoff_cost
+        and (not drive_names or drive.name in drive_names)
+    ]
+    candidates.sort(key=lambda item: (item[0].annual_cost, item[0].name))
+
+    by_family: Dict[str, Tuple[float, Instance]] = {}
+    for instance, drive, context in candidates:
+        min_cluster_cost = instance.annual_cost * main.count
+        if min_cluster_cost > cutoff_cost:
+            break
+        existing = by_family.get(instance.family)
+        if existing is not None and min_cluster_cost > existing[0]:
             continue
         plan = model.capacity_plan(
             instance=instance,
@@ -155,30 +168,20 @@ def _replanned_alternatives(  # pylint: disable=too-many-positional-arguments
             cluster is None
             or cluster.count != main.count
             or _drive_shapes(cluster) != drives
+            or cluster.annual_cost > cutoff_cost
         ):
             continue
-        found.append((instance, cluster.annual_cost))
-    return found
+        if existing is None or (cluster.annual_cost, instance.name) < (
+            existing[0],
+            existing[1].name,
+        ):
+            by_family[instance.family] = (cluster.annual_cost, instance)
+            if len(by_family) >= options.max_alternatives:
+                top = sorted(
+                    by_family.values(), key=lambda kept: (kept[0], kept[1].name)
+                )
+                cutoff_cost = min(cutoff_cost, top[options.max_alternatives - 1][0])
 
-
-def _choose_alternatives(
-    primary: ClusterCapacity,
-    candidates: Iterable[Tuple[Instance, float]],
-    options: AlternativeInstanceOptions,
-) -> List[Instance]:
-    """The candidates ``options`` keeps: the cheapest type per other allowed
-    family, within the cost cap, cheapest first."""
-    if options.max_alternatives <= 0:
-        return []
-    max_cost = primary.annual_cost * (1 + options.max_cost_increase)
-    by_family: Dict[str, Tuple[float, Instance]] = {}
-    for instance, cost in candidates:
-        family = instance.family
-        if family == primary.instance.family or cost > max_cost:
-            continue
-        kept = by_family.get(family)
-        if kept is None or (cost, instance.name) < (kept[0], kept[1].name):
-            by_family[family] = (cost, instance)
     ranked = sorted(by_family.values(), key=lambda kept: (kept[0], kept[1].name))
     return [instance for _, instance in ranked[: options.max_alternatives]]
 
@@ -196,11 +199,9 @@ def _with_alternatives(  # pylint: disable=too-many-positional-arguments
     main = _main_cluster(plan)
     if main is None or options.max_alternatives <= 0:
         return plan
-    max_cost = main.annual_cost * (1 + options.max_cost_increase)
-    found = _replanned_alternatives(
-        model, main, desires, extra_model_arguments, scenarios, max_cost
+    alternatives = _replanned_alternatives(
+        model, main, desires, extra_model_arguments, scenarios, options
     )
-    alternatives = _choose_alternatives(main, found, options)
     if not alternatives:
         return plan
     update = {"alternative_instances": alternatives}
